@@ -1,0 +1,18 @@
+Research Orchestra
+Copyright 2026 FelixJiashengFu and contributors
+
+This distribution combines two source snapshots with a new integration layer.
+New integration code is licensed under Apache-2.0. Original licenses are retained.
+
+studio/    https://github.com/FelixJiashengFu/paper-orchestra-studio
+           092db1f04ef5a3efc8bcf85a4c939435600d801b
+           See studio/LICENSE, studio/THIRD_PARTY_NOTICES.md and
+           studio/paper-orchestra/THIRD_PARTY_NOTICES.md, including Google
+           Research PaperOrchestra and template-specific terms.
+
+worker/    https://github.com/FelixJiashengFu/worker-orchestrator
+           abc23a86f32d5e671a38a78483743b14ff48767f
+           See worker/LICENSE (MIT) and notices shipped with the component.
+           The workbench, tool registry and local state defaults are adapted
+           here for Research Orchestra. Original source is available in the
+           first commit of this repository.

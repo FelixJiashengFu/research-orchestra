@@ -498,6 +498,8 @@ export async function exportStudy(run: Run) {
     kind: study.rounds ? "manuscript" : "proposal",
     head,
     markdown,
+    // Audit authored text separately so generated reference tables cannot mask missing claims.
+    manuscript: records?.manuscript,
     study,
     protocol: records?.protocol,
     rounds: records?.rounds,

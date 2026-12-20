@@ -3,7 +3,8 @@
 export const IS_WIN = Deno.build.os === "windows";
 export const SEP = IS_WIN ? "\\" : "/";
 export const HOME = Deno.env.get("USERPROFILE") ?? Deno.env.get("HOME") ?? ".";
-export const STATE_HOME = Deno.env.get("DS_WORKERS_HOME") ?? join(HOME, ".deepseek-harness");
+// Separate Research Orchestra runs from standalone Worker installations.
+export const STATE_HOME = Deno.env.get("DS_WORKERS_HOME") ?? join(HOME, ".research-orchestra");
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();

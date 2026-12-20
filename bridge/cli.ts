@@ -1,0 +1,130 @@
+// The CLI is the only adapter that accepts local input/output paths.
+import { parseArgs } from "node:util";
+import { resolve } from "node:path";
+import {
+  packagePaper,
+  paperPreview,
+  paperVenues,
+  verifyPaper,
+} from "../worker/server/paper.ts";
+import type { Row } from "../worker/server/rpc.ts";
+
+const help = `Research Orchestra · local paper tools
+
+deno task paper demo [--venue cvpr2025] [--output study.zip]
+deno task paper table --input pairs.csv --metric time --unit ms --direction minimize
+deno task paper evidence --input worker/examples/research-evidence.json
+deno task paper run --run-id RUN_ID --head MANUSCRIPT_SHA
+deno task paper venues
+deno task verify --input study.zip [--manifest SHA256]
+
+For any paper source, add --draft manuscript.md, --goal "Question",
+--venue TEMPLATE, --json for the full preview or --output NEW.zip to
+export a verified snapshot. Add --manifest SHA256 to require a prior preview.
+No network searches, writing models or worker dispatch.`;
+
+function required(value: string | undefined, option: string) {
+  if (!value?.trim()) throw new Error("Missing --" + option);
+  return value;
+}
+
+async function read(path: string, bytes: number) {
+  const stat = await Deno.lstat(path);
+  if (!stat.isFile || stat.size > bytes) {
+    throw new Error("Expected a regular file up to " + bytes + " bytes");
+  }
+  return new TextDecoder("utf-8", { fatal: true }).decode(
+    await Deno.readFile(path),
+  );
+}
+const print = (value: unknown) => console.log(JSON.stringify(value, null, 2));
+
+async function main() {
+  const str = { type: "string" } as const;
+  const { values: v, positionals } = parseArgs({
+    args: Deno.args,
+    allowPositionals: true,
+    options: {
+      help: { type: "boolean", short: "h" },
+      json: { type: "boolean" },
+      input: str,
+      output: str,
+      manifest: str,
+      metric: str,
+      unit: str,
+      direction: str,
+      venue: str,
+      draft: str,
+      goal: str,
+      "run-id": str,
+      head: str,
+    },
+  });
+  if (v.help || !positionals.length) return console.log(help);
+  if (positionals.length !== 1) throw new Error(help);
+  const [source] = positionals;
+  if (source === "verify") {
+    return print(
+      await verifyPaper(resolve(required(v.input, "input")), v.manifest),
+    );
+  }
+  if (source === "venues") return print(paperVenues());
+  if (!["demo", "table", "evidence", "run"].includes(source)) {
+    throw new Error(help);
+  }
+  const data: Row = { source, venue: v.venue, goal: v.goal };
+  if (v.input && !["table", "evidence"].includes(source)) {
+    throw new Error("This source does not take --input");
+  }
+  if (source === "table") {
+    data.table = {
+      csv: await read(required(v.input, "input"), 1_000_000),
+      metric: required(v.metric, "metric"),
+      unit: required(v.unit, "unit"),
+      direction: required(v.direction, "direction"),
+    };
+  }
+  if (source === "evidence") {
+    data.evidence = JSON.parse(
+      await read(required(v.input, "input"), 4_194_304),
+    );
+  }
+  if (source === "run") {
+    Object.assign(data, {
+      runId: required(v["run-id"], "run-id"),
+      head: required(v.head, "head"),
+    });
+  }
+  if (v.draft) data.draft = await read(v.draft, 1_048_576);
+  const report = await paperPreview(data);
+  if (v.manifest && v.manifest !== report.manifestSha256) {
+    throw new Error("Preview differs from the specified manifest");
+  }
+  if (v.output) {
+    if (!v.output.toLowerCase().endsWith(".zip")) {
+      throw new Error("--output expects a new .zip file");
+    }
+    const bytes = await packagePaper({
+      ...data,
+      manifestSha256: report.manifestSha256,
+      confirm: true,
+    });
+    await Deno.writeFile(v.output, bytes, { createNew: true, mode: 0o600 });
+  }
+  if (v.json) return print(report);
+  console.log(report.draft);
+  print({
+    kind: report.kind,
+    venue: report.venue,
+    issues: report.issues,
+    review: report.review.plan.waves,
+    manifestSha256: report.manifestSha256,
+    verifiedBundle: v.output,
+  });
+}
+try {
+  await main();
+} catch (e) {
+  console.error(e instanceof Error ? e.message : "Research Orchestra failed");
+  Deno.exitCode = 1;
+}

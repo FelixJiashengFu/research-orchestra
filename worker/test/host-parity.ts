@@ -186,6 +186,8 @@ Deno.test("all five host command templates start the shared MCP", async () => {
         const schemas = (replies.get(2) as {
           tools: { name: string; inputSchema: { properties: Record<string, { enum?: string[] }> } }[];
         }).tools;
+        assert(schemas.find((t) => t.name === "paper")?.inputSchema.properties.action.enum?.includes("prepare-review"),
+          name + " missing research-to-paper integration");
         const wait = schemas.find((t) => t.name === "wait")?.inputSchema.properties;
         assert(
           schemas.find((t) => t.name === "dispatch")?.inputSchema.properties.workflow,
@@ -202,7 +204,7 @@ Deno.test("all five host command templates start the shared MCP", async () => {
         const tools = (replies.get(2) as { tools: { name: string }[] }).tools.map((tool) => tool.name).sort();
         assert(
           tools.join() ===
-            "acceptance,cancel,cleanup,cloud,compare,compose,dispatch,engines,insights,integrate,land,lessons,math,plan,quota,research,result,retrospective,retry,sessions,sources,status,wait",
+            "acceptance,cancel,cleanup,cloud,compare,compose,dispatch,engines,insights,integrate,land,lessons,math,paper,plan,quota,research,result,retrospective,retry,sessions,sources,status,wait",
           name + " exposes different tools",
         );
       } finally {
