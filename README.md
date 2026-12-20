@@ -1,20 +1,41 @@
-# Research Orchestra
+<div align="center">
+
+<a href="docs/brand.md"><img width="116" height="116" src="worker/server/studio/assets/mark.png" alt="Research Orchestra 手绘纸鹤标志"></a>
+
+# Research Orchestra · 研究工作台
+
+**让稿件里的每一个实验数字，都能查回对应的样本。**
+
+从研究设计、并行实验到论文核稿，使用同一份可复算的证据。
 
 [![Offline checks](https://github.com/FelixJiashengFu/research-orchestra/actions/workflows/integration.yml/badge.svg)](https://github.com/FelixJiashengFu/research-orchestra/actions/workflows/integration.yml)
-[![Deno 2](https://img.shields.io/badge/Deno-2-182940)](deno.json)
-[![Python](https://img.shields.io/badge/Python-3.11%2B-3356cb)](bridge)
-[![License](https://img.shields.io/badge/license-Apache--2.0%20%2B%20MIT-087970)](NOTICE)
+[![Plugin 0.2.0](https://img.shields.io/badge/plugin-0.2.0-0069da)](.codex-plugin/plugin.json)
+[![Deno 2](https://img.shields.io/badge/Deno-2-102c47)](deno.json)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-0069da)](bridge)
+[![License](https://img.shields.io/badge/license-Apache--2.0%20%2B%20MIT-00837b)](NOTICE)
 
-**从一份实验记录开始，写稿、核对数字，再把具体问题交给独立复核者。** Research Orchestra 把 [Worker Orchestrator](worker/) 的任务调度和 Git 工作树接到 [PaperOrchestra Studio](studio/) 的科学写作流程。表格、稿件和复核计划使用同一份证据。
-
-[快速体验](#快速体验) · [从表格到论文](#从表格到论文) · [写作与排版](docs/writing.md) · [智能体插件](#智能体插件) · [开发与验证](#开发与验证)
+[快速体验](#快速体验) · [从表格到论文](#从表格到论文) · [写作与排版](docs/writing.md) · [智能体插件](#智能体插件) · [开发与验证](#开发与验证) · [纸鹤原图](docs/brand.md)
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/paper-dark.png">
-  <img src="docs/images/paper.png" alt="论文工作室实拍。左侧编辑模拟质控结果，右侧查看两轮证据和并行复核任务，下面选择 ACS 稿件模板。">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png">
+  <img width="1080" src="docs/images/home.png" alt="Research Orchestra 概览。玻璃纸鹤下方可输入研究问题，对比模拟实验，进入数据分析、数学研究或论文工作室。">
 </picture>
 
-*同一份模拟质控数据，左侧编辑结论，右侧按 [R1]、[R2] 查回两组实验，点击 [S1] 定位原文中的来源。*
+</div>
+
+**0.2.0 · 研究概览**　输入研究问题即可预览任务分工。点击配对图上的「质控误差」切换模拟数据，再选「查看分析」定位加权拟合的逐例结果。按 `⌘ K` 或 `Ctrl K` 搜索页面与命令，侧栏底部可以切换深浅色。
+
+<details>
+<summary>查看手机布局和工人面板</summary>
+
+<p align="center">
+  <img width="235" src="docs/images/mobile.png" alt="手机概览，提供可收起的导航和模拟质控分析">
+  <img width="640" src="docs/images/panel.png" alt="本机工人面板在首次派工前展示的状态与任务计数">
+</p>
+
+工人面板在新标签页打开，保留研究工作台里的编辑内容。派工后可按项目、任务或模型搜索，并按工人状态筛选。
+
+</details>
 
 ## 快速体验
 
@@ -26,7 +47,7 @@ cd research-orchestra
 deno task studio --open
 ```
 
-打开 **论文工作室**，载入模拟示例。在正文的结果表里把 `3000` 改成 `300`，按 ⌘ Enter 或 Ctrl Enter。系统将标出有误的行，并把「复算数据与单位」排在汇总前。改回原值再检查，即可下载研究包或保存到 Studio 项目库。启动命令显示的私有链接可以控制派工，请勿分享。
+从概览打开 **论文工作室**，载入模拟示例。在正文的结果表里把 `3000` 改成 `300`，按 ⌘ Enter 或 Ctrl Enter。系统将标出有误的行，并把「复算数据与单位」排在汇总前。改回原值再检查，即可下载研究包或保存到 Studio 项目库。启动命令显示的私有链接可以控制派工，请勿分享。
 
 | 想做的事 | 工作台入口 | 拿到的结果 |
 |---|---|---|
@@ -38,6 +59,13 @@ deno task studio --open
 | 进入正式写作 | 导出研究包 → [导入 Studio](docs/writing.md) | Markdown、通用 XeLaTeX 稿、证据和审查记录，以及选定模板的写作输入 |
 
 ## 从表格到论文
+
+[Worker Orchestrator](worker/) 负责调度与复算，[PaperOrchestra Studio](studio/) 负责写作和检查。编辑稿件时点击右侧的轮次或来源编号，便能在正文定位对应标记。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/paper-dark.png">
+  <img src="docs/images/paper.png" alt="在论文工作室编辑模拟质控结果，右侧是复核计划、两轮实验和来源索引。">
+</picture>
 
 以下[模拟质控记录](examples/assay.csv)比较两种拟合方法的误差，单位为 mg/L。6 个样本中两种方法各有 1 个样本变差。线性拟合在 QC-03 上变差，加权拟合在 QC-05 上变差。
 
@@ -98,6 +126,8 @@ deno task test
 deno task test:worker
 deno task test:studio
 ```
+
+[浏览器测试](tests/ui-smoke.mjs)另需 Playwright 和 Chromium。若 Playwright 已全局安装，在 macOS 或 Linux 可运行 `NODE_PATH="$(npm root -g)" deno task test:ui`。测试在临时工作区检查手机与桌面布局、快捷键、模板切换、稿件纠错和研究包校验，不调用模型。
 
 [集成测试](tests/paper_test.ts)用本机测试工人执行两轮 Git 实验，验证重试后旧稿失效，并实际运行 Studio 输入预检。[插件测试](bridge/test_hosts.py)启动两套宿主清单中的服务，在调度端创建研究包并保存项目，在 Studio 端校验并读回。
 
