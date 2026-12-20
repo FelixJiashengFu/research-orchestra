@@ -1,3 +1,4 @@
+import { authArgs, chatGPTOnly, codexEnv, requireChatGPT } from "./subscription.ts";
 import { getEngine, knownEngineIds, requireEngineBinary } from "./engines.ts";
 import { providerJson, readJson } from "./http.ts";
 import { list, object, withPeer } from "./rpc.ts";
@@ -180,7 +181,7 @@ async function commandJson(argv: string[], signal: AbortSignal): Promise<unknown
 }
 
 async function probe(engine: string, model: string): Promise<Reading> {
-  const override = Deno.env.get("DS_WORKERS_QUOTA_COMMANDS");
+  const override = !chatGPTOnly() && Deno.env.get("DS_WORKERS_QUOTA_COMMANDS");
   const signal = AbortSignal.timeout(10_000);
   if (override) {
     const entries = object(JSON.parse(override));
@@ -193,8 +194,10 @@ async function probe(engine: string, model: string): Promise<Reading> {
     }
   }
   if (engine === "codex") {
-    const cmd = requireEngineBinary(getEngine(engine)!);
-    return await withPeer({ cmd, args: ["app-server"], signal, codex: true }, async (peer) => {
+    const cmd = chatGPTOnly() ? await requireChatGPT() : requireEngineBinary(getEngine(engine)!);
+    const args = chatGPTOnly() ? ["app-server", ...authArgs] : ["app-server"];
+    const env = chatGPTOnly() ? codexEnv() : undefined;
+    return await withPeer({ cmd, args, env, signal, codex: true }, async (peer) => {
       await peer.request("initialize", { clientInfo: { name: "worker_orchestrator", version: "1" } });
       await peer.notify("initialized");
       return parseQuota("codex", await peer.request("account/rateLimits/read"));

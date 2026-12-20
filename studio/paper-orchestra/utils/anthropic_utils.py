@@ -25,7 +25,9 @@ from dotenv import load_dotenv
 from utils.gemini_utils import parse_gemini_json_results
 
 dot_file = os.path.join(os.path.dirname(__file__), "../.env")
-load_dotenv(dot_file)
+# Research Orchestra: preserve the parent's credential-free environment.
+if os.getenv("RO_CHATGPT_ONLY") != "1":
+    load_dotenv(dot_file)
 
 from utils import usage_tracker  # noqa: E402
 from utils.providers import (  # noqa: E402

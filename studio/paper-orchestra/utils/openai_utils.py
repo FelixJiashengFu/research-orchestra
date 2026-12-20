@@ -25,7 +25,9 @@ from openai import OpenAI  # type: ignore
 from dotenv import load_dotenv  # type: ignore
 
 dot_file = os.path.join(os.path.dirname(__file__), "../.env")
-load_dotenv(dot_file)
+# Research Orchestra: preserve the parent's credential-free environment.
+if os.getenv("RO_CHATGPT_ONLY") != "1":
+    load_dotenv(dot_file)
 
 from utils import usage_tracker  # noqa: E402
 from utils.image_fit import (  # noqa: E402

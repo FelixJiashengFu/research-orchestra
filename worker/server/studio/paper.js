@@ -281,7 +281,7 @@ function reviewActions({ $, api, confirmAction, download, toast }, state, run) {
       "现在派工复核？",
       tasks.length + " 个只读报告任务 · " + engines.join(" / ") + " · " +
         (maxTokens ?? 50000).toLocaleString("zh-CN") + " Token 预算。\n" +
-        "稿件和研究资料可能发送给模型服务商，可能产生费用。在途任务可超出预算。确认你有权提供这些资料。",
+        "稿件和研究资料将交给 Codex，使用你的 ChatGPT 账号额度。在途任务可超出预算。确认你有权提供这些资料。",
       "启动复核",
       () =>
         run("正在派工…", async () => {
@@ -341,6 +341,10 @@ export function bindPaper(helpers) {
     $("to-paper").disabled = busy || !hasComparison();
     $("report-paper").disabled = busy;
     $("paper-save").disabled = busy || !editor.value.trim();
+    $("paper-write").disabled = !ready;
+    $("paper-write").title = ready
+      ? "使用你的 ChatGPT 登录生成写作建议"
+      : "请先重新检查稿件";
     $("paper-audit").disabled = busy || !title.value.trim() ||
       !editor.value.trim();
     title.readOnly = editor.readOnly = venue.disabled = busy;
@@ -543,6 +547,38 @@ export function bindPaper(helpers) {
       const snapshot = await api("paper", request, signal);
       if (!signal.aborted) show(snapshot, request);
     });
+  $("paper-write").onclick = () => {
+    const snapshot = state.preview;
+    if (!snapshot) return;
+    if (snapshot.issues.some((i) => i.severity === "error")) {
+      toast("请先修正核稿错误，再使用 Codex 写作。");
+      return;
+    }
+    confirmAction(
+      "用 ChatGPT 订阅生成写作建议？",
+      "将主题、当前正文、模板要求、来源标题和汇总数据发给 OpenAI。会占用账号额度。原稿会保留，待你决定是否采用。",
+      "生成建议",
+      () =>
+        run("Codex 正在撰写建议…", async () => {
+          if (snapshot !== state.preview) return;
+          const result = await api("paper-draft", state.payload);
+          if (snapshot !== state.preview) return;
+          $("writing-text").textContent = result.draft;
+          $("writing-note").textContent = "自动检查发现 " +
+            result.issues.length + " 条意见。请自行核对结论、数值和文献。";
+          $("writing-download").onclick = () =>
+            download("codex-draft.md", result.draft);
+          $("writing-apply").onclick = () => {
+            $("writing-result").close();
+            if (snapshot !== state.preview) return;
+            editor.value = result.draft;
+            editor.dispatchEvent(new Event("input"));
+            $("paper-audit").click();
+          };
+          $("writing-result").showModal();
+        }, false),
+    );
+  };
   editor.onkeydown = (e) => {
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.isComposing) {
       e.preventDefault();

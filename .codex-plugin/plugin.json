@@ -1,7 +1,7 @@
 {
   "name": "research-orchestra",
-  "version": "0.2.0",
-  "description": "从配对数据、并行实验到可追踪的论文稿件，复算数值并按检查结果安排独立复核。",
+  "version": "0.3.0",
+  "description": "使用 ChatGPT 登录的 Codex 开展研究、撰写论文并独立复核，支持离线复算与证据导出。",
   "author": {
     "name": "Jiasheng Fu",
     "url": "https://github.com/FelixJiashengFu"
@@ -20,7 +20,7 @@
   "mcpServers": "./.codex-plugin/mcp.json",
   "interface": {
     "displayName": "Research Orchestra",
-    "shortDescription": "从配对数据、并行实验到可追踪的论文稿件，复算数值并按检查结果安排独立复核。",
+    "shortDescription": "使用 ChatGPT 登录的 Codex 开展研究、撰写论文并独立复核，支持离线复算与证据导出。",
     "longDescription": "使用 Worker 规划实验和独立复核，使用 PaperOrchestra 检查证据、选择投稿模板并生成可继续编辑的稿件。",
     "developerName": "Jiasheng Fu",
     "category": "Productivity",

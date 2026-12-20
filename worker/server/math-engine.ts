@@ -4,11 +4,37 @@ import { createHash } from "node:crypto";
 import { dirname, isAbsolute } from "node:path";
 import { list, object, type Peer, type Row, withPeer } from "./rpc.ts";
 import { join } from "./util.ts";
+import { authArgs, chatGPTOnly, codexPath } from "./subscription.ts";
 
 const asset = (name: string) =>
   new URL("./math-engine/" + name, import.meta.url);
 const manifest = JSON.parse(Deno.readTextFileSync(asset("manifest.json")));
 export const revision: string = manifest.revision;
+
+// The pinned math package owns the app-server child and can override a
+// provider per seat. Constrain both points in the verified, temporary copy.
+// Refuse an unfamiliar adapter instead of silently dropping either guard.
+export function restrictMathClient(source: string) {
+  const args = "const args = ['app-server', '--stdio',";
+  const thread = "...(provider && { modelProvider: provider }),";
+  const start = "const mcp_servers = await (this.#ready ??= this.#init(cwd))";
+  if (
+    [args, thread, start].some((anchor) => source.split(anchor).length !== 2)
+  ) {
+    throw new Error("Unsupported Codex adapter in mathematics runtime");
+  }
+  return source
+    .replace(args, args + " ..." + JSON.stringify(authArgs) + ",")
+    .replace(thread, "modelProvider: 'openai',")
+    .replace(
+      start,
+      start + `
+    if (provider && provider !== "openai") throw new Error("ChatGPT login only")
+    const identity = await this.#request("account/read", { refreshToken: false })
+    if (identity.account?.type !== "chatgpt") throw new Error("Codex requires ChatGPT login")
+    `,
+    );
+}
 
 async function extract(dir: string) {
   const archive = await Deno.readFile(asset("runtime.json.gz"));
@@ -29,6 +55,13 @@ async function extract(dir: string) {
   );
   if (Object.keys(files).length !== manifest.files) {
     throw new Error("Incomplete mathematics runtime");
+  }
+  if (chatGPTOnly()) {
+    const client = "codex/app-server.mjs";
+    if (typeof files[client] !== "string") {
+      throw new Error("Missing Codex adapter");
+    }
+    files[client] = restrictMathClient(files[client]);
   }
   const dirs = new Set<string>();
   for (const [name, content] of Object.entries(files)) {
@@ -91,7 +124,7 @@ function environment() {
   env.VIBE_MATH_EXEC = Deno.env.get("DS_WORKERS_MATH_EXEC") === "sandbox"
     ? "sandbox"
     : "off";
-  const path = Deno.env.get("DS_WORKERS_CODEX");
+  const path = chatGPTOnly() ? codexPath() : Deno.env.get("DS_WORKERS_CODEX");
   if (path && isAbsolute(path)) env.VIBE_MATH_CODEX = path;
   return env;
 }

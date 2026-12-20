@@ -1,6 +1,7 @@
 // Cursor Cloud Agents v1 and Devin organization sessions v3.
 // Cloud calls only send explicitly supplied remote data, never a local checkout.
 import { createHash } from "node:crypto";
+import { chatGPTOnly, subscriptionOnlyMessage } from "./subscription.ts";
 import { workerDepth } from "./engines.ts";
 import { ProviderError, providerJson } from "./http.ts";
 import { list, object, type Row } from "./rpc.ts";
@@ -87,6 +88,7 @@ export function cloudProvider(engine: string): Provider | undefined {
 }
 
 function credentials(provider: Provider) {
+  if (chatGPTOnly()) throw new Error(subscriptionOnlyMessage);
   if (workerDepth() || Deno.env.get("DS_WORKERS_CLOUD") !== "on") {
     throw new Error("Cloud workers are disabled. Enable DS_WORKERS_CLOUD=on in the trusted host.");
   }
@@ -462,6 +464,7 @@ export async function pollCloud(cloudId: string, until: number, signal?: AbortSi
 }
 
 export async function cloud(input: CloudInput, signal?: AbortSignal) {
+  if (chatGPTOnly()) throw new Error(subscriptionOnlyMessage);
   if (workerDepth()) throw new Error("Nested workers cannot manage cloud sessions");
   if (input.action === "list") {
     const limit = input.limit ?? 25, offset = input.offset ?? 0;

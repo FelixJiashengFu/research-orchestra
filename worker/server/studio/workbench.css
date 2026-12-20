@@ -639,3 +639,16 @@ dialog .icon {margin-left:auto;box-shadow:none}
   #sidebar {background:var(--glass)}
   dialog::backdrop,#nav-shade {backdrop-filter:none;background:#091a3294}
 }
+
+/* Model consent and status are separate from data preparation. */
+.signin-box {margin-top:auto;padding:16px 2px 0}
+#subscription-check {width:100%;text-align:left;justify-content:flex-start;gap:9px;padding:9px 13px;border-radius:17px;font-size:13px}
+#subscription-check small {display:block;color:var(--dim);font-weight:500;font-size:11px;margin-top:2px}
+#subscription-check svg:first-child {width:22px;height:22px;color:var(--brand)}
+#subscription-check.linked small {color:var(--teal)}
+#subscription-check svg:last-child {margin-left:auto;width:15px;color:var(--dim)}
+.signin-box+.side-bottom {margin-top:0;padding-top:10px}
+#paper-write {font-size:13px;min-height:33px;padding:5px 10px;color:var(--brand)}
+#writing-result {width:min(760px,94vw)}
+#writing-text {white-space:pre-wrap;overflow-wrap:anywhere;max-height:50dvh;overflow:auto;background:var(--surface);border-radius:14px;padding:16px;margin-top:12px;font:inherit}
+#writing-note {margin-top:8px}

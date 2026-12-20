@@ -17,6 +17,9 @@ STUDIO = ROOT / "studio" / "paper-orchestra"
 sys.path.insert(0, str(ROOT / "studio" / "plugins" / "shared" / "mcp_server"))
 import po_research_bundle as bagit
 
+sys.path.insert(0, str(STUDIO))
+from utils import subscription
+
 MATERIALS = ("idea_sparse.md", "experimental_log.md")
 COMPANIONS = (
     "manuscript.md", "manuscript.tex", "evidence.json", "review.json",
@@ -24,8 +27,9 @@ COMPANIONS = (
 )
 MAX_TEXT = 8 * 1024 * 1024
 WARNING = (
-    "Writing may send material to model providers and search services, incur charges "
-    "and compile generated TeX. Check the inputs and provider settings first."
+    "Writing sends text to Codex using your ChatGPT sign-in and uses your plan allowance. "
+    "Scholarly services may receive search terms. Review the inputs before compiling generated TeX. "
+    "Model API keys and fallback providers are disabled."
 )
 
 
@@ -118,6 +122,9 @@ def main(argv: list[str] | None = None) -> int:
     errors = sum(item.get("severity") == "error" for item in issues)
     if args.run and errors:
         raise ValueError("Fix the errors in the paper workspace and export a new bundle before --run")
+    if args.run:
+        # Do not create an output directory on a missing/incompatible sign-in.
+        subscription.require_login()
     materialize(destination, payload, report, venue)
     print("Verified manifest:", report["manifestSha256"])
     if "review.json" in payload:
@@ -126,7 +133,7 @@ def main(argv: list[str] | None = None) -> int:
         print("No recorded paper audit.")
     print("Checksums confirm file integrity. Verify provenance and scientific claims independently.")
     command = [
-        sys.executable, "-B", str(STUDIO / "paper_writing_cli.py"),
+        sys.executable, "-B", str(STUDIO / "paper_writing_cli.py"), "--chatgpt-only",
         "--raw_materials_dir", str(destination / "raw_materials"),
         "--latex_template_dir", str(template),
         "--output_dir", str(destination / "run"),
@@ -136,7 +143,8 @@ def main(argv: list[str] | None = None) -> int:
     # provider dependencies. Isolate this preflight from user-installed code.
     check = [sys.executable, "-I", "-S", *command[1:], "--check-inputs"]
     sys.stdout.flush()
-    result = subprocess.run(check, cwd=STUDIO, check=False)
+    env = subscription.environment(os.environ)
+    result = subprocess.run(check, cwd=STUDIO, env=env, check=False)
     if result.returncode:
         return result.returncode
     if errors:
@@ -144,7 +152,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     print(WARNING, flush=True)
     if args.run:
-        return subprocess.run(command, cwd=STUDIO, check=False).returncode
+        return subprocess.run(command, cwd=STUDIO, env=env, check=False).returncode
     print("No model was launched. To write from the staged inputs, run from", STUDIO)
     if os.name == "nt":
         print("& " + " ".join("'" + part.replace("'", "''") + "'" for part in command))
@@ -156,5 +164,5 @@ def main(argv: list[str] | None = None) -> int:
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (OSError, ValueError, TypeError, KeyError, zipfile.BadZipFile) as exc:
+    except (OSError, RuntimeError, ValueError, TypeError, KeyError, zipfile.BadZipFile) as exc:
         sys.exit(f"Cannot prepare paper: {exc}")

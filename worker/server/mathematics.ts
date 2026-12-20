@@ -1,5 +1,11 @@
 // Mathematics is one workbench feature and one MCP tool. The full preset
 // catalogs are discovered lazily, avoiding collisions and per-turn overhead.
+import {
+  chatGPTOnly,
+  codexModel,
+  requireChatGPT,
+  subscriptionOnlyMessage,
+} from "./subscription.ts";
 import { workerDepth } from "./engines.ts";
 import {
   closeEngine,
@@ -181,6 +187,13 @@ function options(a: Row) {
       typeof v !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9./_:-]{0,127}$/.test(v)
     ) throw new Error("Invalid " + key);
     config[key] = v;
+  }
+  if (chatGPTOnly()) {
+    if (config.provider && config.provider !== "openai") {
+      throw new Error(subscriptionOnlyMessage);
+    }
+    config.provider = "openai";
+    config.model = codexModel(config.model) || undefined;
   }
   if (a.timeoutMs !== undefined) {
     if (
@@ -462,6 +475,7 @@ async function operate(a: Row): Promise<Row> {
         }),
       );
     case "budget":
+      if (chatGPTOnly()) await requireChatGPT();
       return await invokeMath("budget", { session, turns: a.turns });
     case "call": {
       if (typeof a.tool !== "string") {

@@ -56,6 +56,13 @@ class HostTests(unittest.TestCase):
                         if name == "orchestra":
                             self.assertIn("paper", names)
                             self.assertIn("dispatch", names)
+                            self.assertNotIn("cloud", names)
+                            with self.assertRaisesRegex(AssertionError, "ChatGPT"):
+                                invoke("tools/call", {"name": "plan", "arguments": {
+                                    "engine": "muse", "tasks": [{"id": "refuse_wrong_engine"}]}})
+                            with self.assertRaisesRegex(AssertionError, "ChatGPT"):
+                                invoke("tools/call", {"name": "compose", "arguments": {
+                                    "lead": {"engine": "dsh"}, "workers": []}})
                             req = {"name": "paper", "arguments": {"source": "demo", "action": "preview"}}
                             result = invoke("tools/call", req)
                             pin = json.loads(result["content"][0]["text"])["manifestSha256"]
@@ -77,3 +84,8 @@ class HostTests(unittest.TestCase):
                             self.assertTrue(json.loads(result["content"][0]["text"])["valid"])
                         else:
                             self.assertIn("studio_status", names)
+                            self.assertIn("list_projects", names)
+                            self.assertFalse(set(names) & {"start_run", "resume_run", "run_sop_workflow",
+                                                          "run_custom_skill", "latex_copilot_edit"})
+                            with self.assertRaisesRegex(AssertionError, "Unknown"):
+                                invoke("tools/call", {"name": "start_run", "arguments": {}})

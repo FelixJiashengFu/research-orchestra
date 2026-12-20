@@ -43,12 +43,15 @@ import threading
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
-from dotenv import load_dotenv
+from utils import subscription
 
 from utils.image_fit import ImageLimits
 
 _REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-load_dotenv(os.path.join(_REPO_ROOT, ".env"))
+# Research Orchestra: ignore external routing and secrets in subscription mode.
+if not subscription.locked():
+    from dotenv import load_dotenv
+    load_dotenv(os.path.join(_REPO_ROOT, ".env"))
 
 KINDS = ("openai", "anthropic", "gemini")
 # Not a wire protocol: the model is an agent CLI the user is signed in to
@@ -100,6 +103,8 @@ def host_agent() -> str:
     PO_HOST_AGENT_STRICT=0 keeps the agent as the default for "auto" only and
     lets explicit model names through.
     """
+    if subscription.locked():
+        return "codex"
     value = os.getenv("PO_HOST_AGENT", "").strip().lower()
     if value in _HOST_AGENT_OFF:
         return ""
@@ -112,6 +117,8 @@ def host_agent() -> str:
 
 
 def host_agent_strict() -> bool:
+    if subscription.locked():
+        return True
     return bool(host_agent()) and os.getenv("PO_HOST_AGENT_STRICT", "").strip().lower() not in ("0", "off", "false", "no")
 
 
@@ -151,6 +158,8 @@ class ProviderSpec:
 
     # ---- resolved values -------------------------------------------------
     def resolved_api_key(self) -> str:
+        if subscription.locked():
+            return ""
         # An inline key that references an unset variable ("${RELAY_TOKEN}")
         # counts as missing, so api_key_env / <NAME>_API_KEY still apply.
         if self.api_key:
@@ -179,6 +188,8 @@ class ProviderSpec:
         return self.models[0] if self.models else ""
 
     def has_credentials(self) -> bool:
+        if subscription.locked():
+            return self.kind == CLI_KIND and self.name == "codex"
         if self.kind == CLI_KIND:
             # Opt-in: selected as the host agent, or its CLI path given explicitly.
             return host_agent() in ([self.name] + [a.lower() for a in self.aliases]) or bool(
@@ -348,6 +359,9 @@ def providers_file_path() -> str:
     return os.path.join(_REPO_ROOT, "providers.json")
 
 
+_subscription_registry = {
+    name: spec for spec in _builtin_providers() for name in (spec.name, *spec.aliases)
+}
 _registry_lock = threading.Lock()
 _registry_cache: Optional[Tuple[float, Dict[str, ProviderSpec], List[str], Dict[str, Any]]] = None
 
@@ -481,6 +495,9 @@ def _spec_from_dict(raw: Any, index: Optional[int] = None) -> ProviderSpec:
 def _get_registry() -> Tuple[Dict[str, ProviderSpec], List[str], Dict[str, Any]]:
     """Returns (name/alias -> spec, ordered custom names, raw config). Hot-reloads on file change."""
     global _registry_cache
+    if subscription.locked():
+        # Never consult providers.json. It can shadow even a built-in provider.
+        return _subscription_registry, [], {}
     path = providers_file_path()
     mtime = os.path.getmtime(path) if os.path.exists(path) else -1.0
     with _registry_lock:
@@ -617,6 +634,10 @@ def split_model_ref(model_ref: str) -> Tuple[Optional[str], str]:
 
 def resolve_model(model_ref: str) -> Tuple[ProviderSpec, str]:
     """Maps a model reference to (provider spec, model name to send on the wire)."""
+    if subscription.locked():
+        # Old projects may pin different providers. Use the built-in Codex
+        # default even for those pins and ignore configured relay aliases.
+        return _subscription_registry["codex"], ""
     prefix, bare = split_model_ref(model_ref)
     host = get_provider(host_agent()) if host_agent() else None
     if host is not None and host.kind == CLI_KIND:
@@ -764,6 +785,8 @@ def gemini_api_version(vertex: bool) -> Optional[str]:
 
 
 def get_client(spec: ProviderSpec):
+    if subscription.locked():
+        raise RuntimeError("Model API clients are disabled in Research Orchestra.")
     if spec.kind == CLI_KIND:
         raise ValueError(f"Provider '{spec.name}' is an agent CLI and has no SDK client; "
                          "its calls go through utils.agent_cli_utils.")

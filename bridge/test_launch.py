@@ -2,6 +2,7 @@
 
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -55,6 +56,7 @@ class LaunchTests(unittest.TestCase):
         self.assertIn("Input checks passed.", result.stdout)
         self.assertIn("No model was launched.", result.stdout)
         self.assertIn("--raw_materials_dir", result.stdout)
+        self.assertIn("--chatgpt-only", result.stdout)
         self.assertFalse((self.out / "run").exists())
         for name in launch.MATERIALS:
             self.assertEqual((self.out / "raw_materials" / name).read_text(encoding="utf-8"), self.files[name])
@@ -112,7 +114,8 @@ class LaunchTests(unittest.TestCase):
     def test_explicit_run_and_legacy_venue(self):
         del self.files["venue.json"]
         self.package()
-        with patch.object(launch.subprocess, "run") as execute, redirect_stdout(io.StringIO()):
+        with (patch.object(launch.subscription, "require_login", return_value="codex"),
+              patch.object(launch.subprocess, "run") as execute, redirect_stdout(io.StringIO())):
             execute.side_effect = [subprocess.CompletedProcess([], code) for code in (0, 3)]
             self.assertEqual(launch.main(self.args("--run", "--venue", "iclr2025")), 3)
         check, actual = execute.call_args_list
@@ -120,11 +123,25 @@ class LaunchTests(unittest.TestCase):
         self.assertNotIn("--check-inputs", actual.args[0])
         self.assertIn(str(launch.STUDIO / "templates" / "iclr2025"), actual.args[0])
         self.assertIn(str(self.out / "run"), actual.args[0])
-        self.assertEqual(actual.kwargs, {"cwd": launch.STUDIO, "check": False})
+        self.assertEqual(actual.kwargs["cwd"], launch.STUDIO)
+        self.assertFalse(actual.kwargs["check"])
+        self.assertIn("--chatgpt-only", actual.args[0])
+        self.assertEqual(actual.kwargs["env"]["RO_CHATGPT_ONLY"], "1")
+        self.assertEqual(actual.kwargs["env"]["PO_HOST_AGENT"], "codex")
+        self.assertEqual(check.kwargs["env"], actual.kwargs["env"])
+
+    def test_run_requires_chatgpt_before_writing(self):
+        self.package()
+        with (patch.dict(os.environ, {"OPENAI_API_KEY": "offline-test"}, clear=True),
+              patch.object(launch.subscription, "codex_path", return_value=""),
+              self.assertRaisesRegex(RuntimeError, "ChatGPT")):
+            launch.main(self.args("--run"))
+        self.assertFalse(self.out.exists())
 
     def test_failed_preflight_never_launches_a_writer(self):
         self.package()
-        with patch.object(launch.subprocess, "run") as execute, redirect_stdout(io.StringIO()):
+        with (patch.object(launch.subscription, "require_login", return_value="codex"),
+              patch.object(launch.subprocess, "run") as execute, redirect_stdout(io.StringIO())):
             execute.return_value = subprocess.CompletedProcess([], 2)
             self.assertEqual(launch.main(self.args("--run")), 2)
             self.assertEqual(execute.call_count, 1)

@@ -209,6 +209,10 @@ def main():
         help="Validate the raw materials, template and output paths without calling a model or writing files.",
     )
 
+    parser.add_argument(
+        "--chatgpt-only", action="store_true",
+        help="Use the signed-in Codex CLI for text generation. Disable LLM API credentials and fallbacks.",
+    )
     args = parser.parse_args()
 
     if args.research_cutoff is None:
@@ -228,6 +232,17 @@ def main():
         print(f"Research cutoff: {args.research_cutoff}")
         print("Input checks passed.")
         return 0
+
+    # Research Orchestra also prints a directly runnable staged command.
+    # Keep its ChatGPT-only policy even outside the parent launcher.
+    if args.chatgpt_only or os.getenv("RO_CHATGPT_ONLY") == "1":
+        from utils import subscription
+        subscription.enforce()
+        try:
+            subscription.require_login()
+        except RuntimeError as exc:
+            parser.error(str(exc))
+        print("Research Orchestra: ChatGPT via local Codex (text only, model API fallback disabled).")
 
     _mask_api_keys_in_output()
     from utils.llm_backend_utils import (

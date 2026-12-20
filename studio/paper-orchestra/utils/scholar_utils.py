@@ -49,7 +49,9 @@ from dotenv import load_dotenv  # type: ignore
 from thefuzz import fuzz  # type: ignore
 
 cur_dir = os.path.dirname(os.path.realpath(__file__))
-load_dotenv(os.path.join(cur_dir, "../.env"))
+# Research Orchestra: preserve the parent's credential-free environment.
+if os.getenv("RO_CHATGPT_ONLY") != "1":
+    load_dotenv(os.path.join(cur_dir, "../.env"))
 
 
 def _env(name: str) -> str:

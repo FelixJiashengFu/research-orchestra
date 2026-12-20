@@ -5,6 +5,7 @@
 // (engine "muse"), declarative generic CLIs (codex, gemini, ...), or claude-api engines that reuse
 // the Claude Code binary against another provider. Tasks in one run may mix engines.
 
+import { assertCodexEngine, authArgs, chatGPTOnly, codexEnv, codexModel, requireChatGPT, subscriptionOnlyMessage } from "./subscription.ts";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { type AcceptanceInput, type Evidence, assertUnchanged, decision, runChecks, validateChecks } from "./acceptance.ts";
@@ -936,8 +937,22 @@ function escalate(run: Run, risk: Risk) {
   if (required) { run.requireAcceptance = true; run.strictScope = true; }
 }
 
+// Validate every explicit route, including unused batch defaults, before
+// scheduling a single worker. Old snapshots stay readable without executing.
+function checkRoutes(a: Pick<DispatchInput, "engine" | "model" | "tasks">) {
+  if (!chatGPTOnly()) return;
+  assertCodexEngine(a.engine);
+  codexModel(a.model);
+  for (const task of a.tasks) {
+    if (task.cloud !== undefined) throw new Error(subscriptionOnlyMessage);
+    assertCodexEngine(task.engine);
+    codexModel(task.model);
+  }
+}
+
 export function plan(a: Omit<DispatchInput,"repo"> & {repo?:string;includePractices?:boolean}) {
   if (!Array.isArray(a.tasks) || !a.tasks.length) throw new Error("tasks required");
+  checkRoutes(a);
   const fallback = a.engine ?? (a.tasks.every((t) => t.engine) ? a.tasks[0].engine! : pickDefaultEngine());
   if(a.includePractices===true && (!a.repo||workerDepth())) throw new Error("Reading confirmed practice notes requires a project root and coordinator");
   const previous = recall(a.repo, a.tasks, undefined, a.includePractices===true);
@@ -1216,6 +1231,7 @@ function genericLaunch(run: Run, t: Task, a: Attempt, resume: boolean, promptTex
   const spec = getEngine(t.engine)!;
   const cmd = requireEngineBinary(spec);
   let args: string[] = [...(spec.prefixArgs ?? [])];
+  if (chatGPTOnly()) args.push("--ignore-user-config", ...authArgs);
   if (t.nestedHarness) args.push("-c", codexServerOverride());
   const effortValue = engineEffortValue(spec, t.effort);
   if (effortValue !== null) {
@@ -1240,7 +1256,7 @@ function genericLaunch(run: Run, t: Task, a: Attempt, resume: boolean, promptTex
     case "arg":
       // Codex exec reads "-" from stdin. Avoid exposing source notes on the
       // command line or exhausting Windows' argv limit on long study handoffs.
-      if (run.study && t.engine === "codex") {
+      if ((run.study || chatGPTOnly()) && t.engine === "codex") {
         args.push("-");
         stdinText = promptText;
         break;
@@ -1265,7 +1281,7 @@ function genericLaunch(run: Run, t: Task, a: Attempt, resume: boolean, promptTex
       stdinText = promptText;
       break;
   }
-  const env: Record<string, string> = { ...cleanEnv() };
+  const env: Record<string, string> = chatGPTOnly() ? codexEnv() : cleanEnv();
   if (t.engine === "kimi" && Deno.env.get("KIMI_CODE_API_KEY")) env.KIMI_CODE_API_KEY = Deno.env.get("KIMI_CODE_API_KEY")!;
   if (nestedAllowed()) env.DS_WORKERS_DEPTH = String(workerDepth() + 1);
   return {
@@ -1473,11 +1489,18 @@ async function acpWorker(run: Run, t: Task, a: Attempt, spec: EngineSpec, prompt
 
 async function runWorker(run: Run, t: Task) {
   const spec = getEngine(t.engine);
+  // Recheck the recorded engine and current login for every queued attempt,
+  // including resumed studies created under older, multi-provider releases.
+  if (chatGPTOnly()) {
+    if (spec?.id !== "codex" || t.cloud) throw new Error(subscriptionOnlyMessage);
+    await requireChatGPT();
+  }
   const kind = spec?.kind ?? "claude"; // unknown legacy engine id: historical claude launch
   // Only the DeepSeek engines bill to a DeepSeek key; claude-api fetches its own provider key in
   // its launch, and generic/muse workers need none here.
   const key = kind === "dsh" || kind === "claude" ? await deepseekKey() : "";
   const settingsChanged = applyPanelSettings(run, t);
+  if (chatGPTOnly()) t.model = codexModel(t.model);
   await preflight(run.quotaPolicy, t.engine, t.model);
   if (t.cancelRequested || stopping) { t.state = "cancelled"; return; }
   const wasResuming = !!(t.resume && t.sessionId);
@@ -1979,11 +2002,17 @@ export interface DispatchInput extends Policy {
 const EFFORTS = new Set<string>(EFFORT_TIERS);
 
 function ambientModel(engine: string) {
+  if (chatGPTOnly()) return;
   const selected = Deno.env.get("DS_WORKERS_ENGINE")?.trim();
   return selected && selected !== engine ? undefined : envDefaultModel();
 }
 
 async function probeEngine(eng: string) {
+  if (chatGPTOnly()) {
+    assertCodexEngine(eng);
+    await requireChatGPT();
+    return;
+  }
   const spec = getEngine(eng);
   if (!spec) throw new Error("Unknown engine " + eng);
   if (spec.kind === "cloud") return; // destination() validates authorization, keys and provider.
@@ -2066,6 +2095,10 @@ export async function resumeStudy(runId: string, confirm: boolean) {
       throw new Error("Repair failed or stale stages with retry and wait for them before resuming untouched stages.");
     }
     if (run.maxTokens && schedule(run).usedTokens >= run.maxTokens) throw new Error("Study token budget exhausted.");
+    if (chatGPTOnly()) {
+      checkRoutes({ tasks: pending });
+      await requireChatGPT();
+    }
     for (const t of pending) {
       t.state = "queued";
       t.queuedAt = Date.now();
@@ -2086,6 +2119,7 @@ export async function resumeStudy(runId: string, confirm: boolean) {
 
 async function doDispatch(a: DispatchInput, auditFor?:Task["auditFor"]): Promise<string> {
   if (!a.tasks?.length) throw new Error("tasks must list at least one task");
+  checkRoutes(a);
   if (a.timeoutMin !== undefined && (!Number.isFinite(a.timeoutMin) || a.timeoutMin <= 0)) {
     throw new Error("timeoutMin must be a positive number of minutes");
   }
@@ -2173,6 +2207,7 @@ async function doDispatch(a: DispatchInput, auditFor?:Task["auditFor"]): Promise
   // therefore mix engines; the header and the panel list every distinct engine in the run.
   const fallbackEngine: Engine = a.engine ?? run.engine ?? (a.tasks.every((t) => t.engine) ? a.tasks[0].engine! : pickDefaultEngine());
   const taskEngines = a.tasks.map((s) => s.engine ?? fallbackEngine);
+  if (chatGPTOnly()) taskEngines.forEach(assertCodexEngine);
   if (a.engine && !getEngine(a.engine)) {
     throw new Error(`Unknown engine "${a.engine}". Known engines: ${knownEngineIds().join(", ")}. Or register a custom engine with DS_WORKERS_CUSTOM_ENGINES.`);
   }
@@ -2194,7 +2229,7 @@ async function doDispatch(a: DispatchInput, auditFor?:Task["auditFor"]): Promise
     warnings.push("Billable cloud task on " + d.repo + ". Local files are never uploaded. Timeout/cancel requests remote cancellation.");
   }
   const envEffort = envDefaultEffort();
-  const defaultEffort = envEffort && EFFORTS.has(envEffort) ? envEffort : "max";
+  const defaultEffort = chatGPTOnly() ? "medium" : envEffort && EFFORTS.has(envEffort) ? envEffort : "max";
   if (envEffort && !EFFORTS.has(envEffort)) {
     warnings.push(`DS_WORKERS_EFFORT "${envEffort}" is not a known tier (${[...EFFORTS].join(", ")}); ignoring it.`);
   }
@@ -2504,6 +2539,7 @@ async function doRetry(a: RetryInput): Promise<string> {
     throw new Error("refreshInputs requires dependencies and an unmerged, unlanded task.");
   }
   const nextEngine = a.engine ?? t.engine;
+  assertCodexEngine(nextEngine);
   if(run.study && a.sandbox==="off") throw new Error("Keep study sandboxes on.");
   if(t.auditFor) {
     if(a.sandbox==="off" || a.refreshInputs)throw new Error("A final audit must retain its original inputs and sandbox.");
@@ -2528,7 +2564,7 @@ async function doRetry(a: RetryInput): Promise<string> {
     throw new Error("Only an unscoped writer can declare files during retry");
   }
   if (run.requireAcceptance && !reportOnly(t) && !t.files.length && !a.files) throw new Error("Declare files for this writer on retry");
-  if (switched) await probeEngine(nextEngine);
+  if (switched || chatGPTOnly()) await probeEngine(nextEngine);
   const quotaNote = await preflight(run.quotaPolicy, nextEngine, model ?? pendingPanelSettings(run, t)?.model ?? t.model);
   if (run.tasks.some((x) => x.dependsOn?.includes(t.id) && ACTIVE.has(x.state))) {
     throw new Error("Wait for active downstream tasks before retrying " + t.id);

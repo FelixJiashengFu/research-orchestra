@@ -7,21 +7,32 @@
         "-A",
         "--no-config",
         "--quiet",
-        "${CLAUDE_PLUGIN_ROOT}/worker/server/main.ts"
-      ]
+        "${CLAUDE_PLUGIN_ROOT}/bridge/orchestra.ts"
+      ],
+      "env": {
+        "RO_CHATGPT_ONLY": "1"
+      }
     },
     "orchestra_papers": {
       "command": "python3",
       "args": [
         "-B",
-        "${CLAUDE_PLUGIN_ROOT}/studio/plugins/shared/mcp_server/paper_orchestra_mcp.py"
-      ]
+        "${CLAUDE_PLUGIN_ROOT}/bridge/studio_mcp.py"
+      ],
+      "env": {
+        "RO_CHATGPT_ONLY": "1",
+        "PO_HOST_AGENT": "codex",
+        "PO_HOST_AGENT_STRICT": "1"
+      }
     },
     "orchestra_desktop": {
       "command": "node",
       "args": [
-        "${CLAUDE_PLUGIN_ROOT}/studio/plugins/codex/mcp/server.mjs"
-      ]
+        "${CLAUDE_PLUGIN_ROOT}/bridge/desktop_mcp.mjs"
+      ],
+      "env": {
+        "RO_CHATGPT_ONLY": "1"
+      }
     }
   }
 }

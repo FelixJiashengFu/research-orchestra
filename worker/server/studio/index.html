@@ -72,6 +72,12 @@
   <a href="/" target="_blank" rel="noopener noreferrer" class="worker-link"><svg><use href="#i-menu"/></svg>工人面板<svg><use href="#i-external"/></svg></a>
   <button id="about-open" aria-haspopup="dialog"><svg><use href="#i-info"/></svg>使用指南与关于</button>
  </div>
+ <div class="signin-box">
+   <button id="subscription-check" aria-label="检查 ChatGPT 登录状态" title="重新检查本机 Codex 登录">
+     <svg><use href="#i-orbit"/></svg><span>ChatGPT 订阅<small id="login-label" role="status">正在检查登录…</small></span>
+     <svg><use href="#i-time"/></svg>
+   </button>
+ </div>
  <div class="side-bottom">
    <span id="local-mode">连接本机中</span>
    <button id="theme-toggle" aria-label="切换配色"><svg><use href="#i-moon"/></svg></button>
@@ -167,10 +173,10 @@
       <div class="form-grid">
         <label>交付目标<select id="rounds"><option value="0">开题报告</option><option value="1">1 轮实验与论文</option><option value="2">2 轮实验与论文</option><option value="3">3 轮实验与论文</option></select></label>
         <label>Token 预算<input id="budget" type="number" min="1" step="1" value="120000"></label>
-        <label>研究与实现<select id="lead"></select></label>
-        <label>调查与复核<select id="reviewer"></select></label>
+        <label>研究与实现<select disabled id="lead"></select></label>
+        <label>调查与复核<select disabled id="reviewer"></select></label>
       </div>
-      <p class="hint">按引擎上报的用量控制新任务，已在运行的任务仍会继续。</p>
+      <p class="hint">研究与复核使用独立的 Codex 会话，共用你的 ChatGPT 订阅。预算只限制新任务。</p>
     </section>
    </div>
    <aside class="route sheet">
@@ -387,6 +393,7 @@
           <label for="paper-draft">Markdown 正文</label>
           <div class="buttons">
             <span id="paper-count" class="hint"></span>
+            <button id="paper-write"><svg><use href="#i-paper"/></svg>Codex 写作</button>
             <button id="paper-load" class="quiet"><svg><use href="#i-up"/></svg>导入文稿</button>
             <input type="file" id="paper-draft-file" accept=".md,.txt,.markdown" hidden>
           </div>
@@ -440,12 +447,18 @@
   </div>
   <div id="paper-dispatched" hidden role="status"><span></span> <a href="/" target="_blank" rel="noopener noreferrer">查看工人面板 ↗</a></div>
  </section>
- <footer>Research Orchestra <span>资料和实验记录保存在本机。检索和派工会连接你选定的服务。</span></footer>
+ <footer>Research Orchestra <span>模型任务仅用 ChatGPT 登录的 Codex。离线预览不消耗模型额度。</span></footer>
 </main>
 <dialog id="command-palette" aria-label="搜索功能与命令">
   <div class="command-query"><svg><use href="#i-search"/></svg><input id="command-input" type="search" role="combobox" aria-expanded="true" aria-controls="command-results" aria-autocomplete="list" aria-label="搜索功能与命令" autocomplete="off" placeholder="搜索页面或命令" autofocus><button class="quiet" type="button" data-close aria-label="关闭搜索">Esc</button></div>
   <div id="command-results" role="listbox" aria-label="可用命令"></div>
   <small>↑ ↓ 选择　↵ 打开　Esc 关闭</small>
+</dialog>
+<dialog id="writing-result" aria-labelledby="writing-heading">
+  <div class="line"><h2 id="writing-heading">Codex 写作建议</h2><button class="icon" data-close aria-label="关闭"><svg><use href="#i-close"/></svg></button></div>
+  <p class="hint" id="writing-note"></p>
+  <pre id="writing-text" tabindex="0"></pre>
+  <div class="buttons"><button data-close>保留原稿</button><button id="writing-download">另存建议</button><button class="primary" id="writing-apply">使用建议并重新核稿</button></div>
 </dialog>
 <dialog id="about" aria-labelledby="about-title">
   <div class="line"><h2 id="about-title">Research Orchestra</h2><button class="icon" data-close aria-label="关闭"><svg><use href="#i-close"/></svg></button></div>
@@ -458,7 +471,7 @@
    <li>在「论文工作室」点编号定位对应的来源和实验轮次。编辑后按 ⌘ Enter 或 Ctrl Enter 重新检查。</li>
    <li>核对结果后保存到 Studio，或导出含实验记录和 LaTeX 初稿的研究包。</li>
   </ol>
-  <p class="hint">本机预览不会调用模型。联网检索会发送关键词，实际派工可能向服务商发送研究材料并产生费用。请勿分享带会话标识的工作台链接。</p>
+  <p class="hint">本机预览不会调用模型。联网检索会发送关键词。确认后，模型任务只通过 ChatGPT 登录的 Codex 处理。请核对账号额度，不会自动切换到 API 密钥。请勿分享带会话标识的工作台链接。</p>
   <div class="buttons"><button id="theme-auto">外观跟随系统</button><button id="guide-demo" disabled class="primary">打开核稿示例</button></div>
 </dialog>
 <dialog id="venue-browser" aria-labelledby="venue-title">

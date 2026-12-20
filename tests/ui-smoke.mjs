@@ -148,6 +148,17 @@ async function checkWorkbench(page, url, dir, env) {
   await page.fill("#quick-goal", question);
   await click("quick-start");
   await checkLayout(page, "design");
+  for (const key of ["lead", "reviewer"]) {
+    assert.deepEqual(
+      await page.locator("#" + key + " option").evaluateAll((els) =>
+        els.map((e) => e.value)
+      ),
+      ["codex"],
+    );
+    assert.equal(await page.inputValue("#" + key), "codex");
+  }
+  await page.locator("#subscription-check").waitFor();
+  assert.match(await page.textContent("#subscription-check"), /ChatGPT/);
   assert.equal(await page.inputValue("#study-goal"), question);
   for (const id of ["math", "compare", "history", "paper"]) {
     await tab(id);
@@ -158,6 +169,9 @@ async function checkWorkbench(page, url, dir, env) {
 
   await click("paper-demo");
   await page.locator("#paper-bundle:enabled").waitFor();
+  await click("paper-write");
+  assert.match(await page.textContent("#confirm-text"), /OpenAI/);
+  await page.keyboard.press("Escape");
   const draft = await page.inputValue("#paper-draft");
   assert.match(draft, /3000/);
   await page.fill("#paper-draft", draft.replace("3000", "300"));

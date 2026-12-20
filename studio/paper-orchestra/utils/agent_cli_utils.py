@@ -70,7 +70,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from utils import agent_control, usage_tracker
+from utils import agent_control, subscription, usage_tracker
 
 EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
 
@@ -255,6 +255,8 @@ def _install_dirs() -> List[str]:
 
 def find_cli(name: str = "muse") -> str:
     """Path of the agent CLI, or "" when it is not installed."""
+    if subscription.locked():
+        return subscription.codex_path() if canonical_name(name) == "codex" else ""
     cli = AGENT_CLIS.get(canonical_name(name))
     binaries = cli.binaries if cli else (name,)
     explicit = os.getenv(f"{env_prefix(name)}_CLI", "").strip()
@@ -394,7 +396,11 @@ class Invocation:
 def prepare(cli: AgentCli, cli_path: str, workspace: str, model: str, prompt: str,
             system_prompt: Optional[str] = None) -> Invocation:
     """Builds the headless command for `cli`; may write the prompt into `workspace`."""
-    lean = _flag_on(cli.name, "LEAN")
+    # Research Orchestra: a caller cannot loosen the sandbox, redirect the
+    # provider via extra CLI flags, or switch to another agent.
+    if subscription.locked() and cli.name != "codex":
+        raise AgentCliError("Research Orchestra only supports Codex.", fatal=True)
+    lean = subscription.locked() or _flag_on(cli.name, "LEAN")
     as_json = _flag_on(cli.name, "JSON")
     system = (system_prompt or "").strip()
     folded = "\n\n".join(x for x in (
@@ -417,11 +423,15 @@ def prepare(cli: AgentCli, cli_path: str, workspace: str, model: str, prompt: st
             # No config.toml: none of the user's MCP servers start for a text
             # call (this plugin's own among them). Sign-in still comes from CODEX_HOME.
             cmd += ["--ignore-user-config", "--ignore-rules"]
-        if model:
+        if subscription.locked():
+            cmd += list(subscription.CODEX_FLAGS)
+        elif model:
             cmd += ["-m", model]
         if _effort(cli):
             cmd += ["-c", f'model_reasoning_effort="{_effort(cli)}"']
-        return Invocation(cmd + _extra_args(cli) + ["-"], folded, "codex" if as_json else "plain")
+        if not subscription.locked():
+            cmd += _extra_args(cli)
+        return Invocation(cmd + ["-"], folded, "codex" if as_json else "plain")
 
     if cli.style == "agy":
         # Antigravity CLI takes the prompt as the value of -p. A long one goes
@@ -484,6 +494,8 @@ def _child_env(name: str = "muse") -> Dict[str, str]:
     subscription to per-token billing. Host-agent mode is switched off for
     anything the child starts, so a call can never start further calls.
     """
+    if subscription.locked():
+        return subscription.environment(os.environ, cli=True)
     cli = AGENT_CLIS.get(canonical_name(name))
     env = dict(os.environ)
     if _opt(name, "ALLOW_API_KEY").lower() not in ("1", "true", "yes"):
@@ -673,6 +685,8 @@ def run_once(spec_name: str, model: str, prompt: str, system_prompt: Optional[st
     `call_info` receives the model and effort the call actually used.
     """
     cli = get_cli(spec_name)
+    if subscription.locked() and cli.name != "codex":
+        raise AgentCliError("Research Orchestra only supports Codex.", fatal=True)
     cli_path = find_cli(cli.name)
     if not cli_path:
         raise AgentCliError(_not_installed(cli.name), fatal=True)
@@ -694,7 +708,7 @@ def run_once(spec_name: str, model: str, prompt: str, system_prompt: Optional[st
     usage: Dict[str, int] = {}
     try:
         override = agent_control.agent_override(cli.name)  # one reading for the whole call
-        model = override["model"] or model
+        model = "" if subscription.locked() else (override["model"] or model)
         effort = _resolve_effort(cli, override["effort"])
         if call_info is not None:
             call_info.update(model=model, effort=effort)
@@ -725,6 +739,11 @@ def run_once(spec_name: str, model: str, prompt: str, system_prompt: Optional[st
 def _run_prepared(cli: AgentCli, cli_path: str, binary: str, limit: float, model: str, prompt: str,
                   system_prompt: Optional[str], usage_out: Dict[str, int]) -> str:
     """Runs one prepared call; the caller holds the CLI's concurrency slot."""
+    if subscription.locked():
+        try:
+            cli_path = subscription.require_login()
+        except RuntimeError as exc:
+            raise AgentCliError(str(exc), fatal=True) from exc
     workspace = tempfile.mkdtemp(prefix=f"po-{cli.name}-")
     try:
         call = prepare(cli, cli_path, workspace, model, prompt, system_prompt)
@@ -751,6 +770,9 @@ def _run_prepared(cli: AgentCli, cli_path: str, binary: str, limit: float, model
         limited = any(k in low for k in _LIMIT_WORDS)
         fatal = not limited and ((cli.style == "muse" and proc.returncode == 2) or any(k in low for k in _LOGIN_WORDS))
         hint = ""
+        if limited and subscription.locked():
+            raise AgentCliError("Codex ChatGPT usage limit reached. Resume when allowance is available.",
+                                fatal=True)
         if limited:
             hint = f"（{cli.label} 的订阅额度已用完或被限速：等额度恢复后重试或升级套餐，可用 po_projects(resume_run) 从已完成阶段续跑。）"
         elif fatal and not (cli.style == "muse" and proc.returncode == 2):

@@ -34,7 +34,7 @@ Deno.test("Hub owns workers across MCP disconnects, isolates cursors, deduplicat
     return new Response(null, { status: received.length === 1 ? 503 : 204 });
   });
   const env = {
-    DS_WORKERS_HOME: scratch,
+    RO_CHATGPT_ONLY: "0", DS_WORKERS_HOME: scratch,
     DS_WORKERS_HUB: "required",
     DS_WORKERS_PANEL: "0",
     DS_WORKERS_DEPTH: "0",

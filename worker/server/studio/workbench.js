@@ -394,6 +394,14 @@ export function bindWorkbench(
     ),
   );
   function update(info) {
+    const auth = info.subscription;
+    $("login-label").textContent = !info.launch
+      ? "仅预览"
+      : auth?.loggedIn
+      ? "Codex 已登录"
+      : "未登录 · 点击检查";
+    $("subscription-check").classList.toggle("linked", !!auth?.loggedIn);
+    $("subscription-check").title = auth?.message ?? "请使用专用工作台链接";
     $("local-mode").textContent = info.launch ? "本机运行" : "仅本机预览";
     $("local-mode").classList.add("connected");
     $("total-studies").textContent = info.studies.length === 40

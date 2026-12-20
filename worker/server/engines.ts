@@ -28,6 +28,7 @@
 // (see harness.ts) and may dispatch its own workers, up to DS_WORKERS_MAX_DEPTH (default 3;
 // DS_WORKERS_DEPTH carries the current depth, DS_WORKERS_NESTED=off disables injection).
 
+import { assertCodexEngine, chatGPTOnly, codexModel, codexPath } from "./subscription.ts";
 import { isAbsolute } from "node:path";
 import { cleanEnv, EFFORT_TIERS, exists, findClaudeOpt, findDsh, findOnPath, resolveWorkerModel, type Engine } from "./util.ts";
 
@@ -307,6 +308,7 @@ export function customEngines(): EngineSpec[] {
 }
 
 export function allEngines(): EngineSpec[] {
+  if (chatGPTOnly()) return BUILTIN_ENGINES.filter((e) => e.id === "codex");
   return [...BUILTIN_ENGINES, ...customEngines()];
 }
 
@@ -337,6 +339,8 @@ export function familyOf(engine: Engine): "deepseek" | "muse" | "other" {
  * A qualifier naming a different known engine/family is rejected rather than dropped.
  */
 export function resolveEngineModel(engine: Engine, spec?: string): string {
+  assertCodexEngine(engine);
+  if (chatGPTOnly()) return codexModel(spec);
   const def = getEngine(engine);
   if (!def) {
     throw new Error("Unknown engine '" + engine + "'. Known engines: " + knownEngineIds().join(", ") + " (or register a custom one with DS_WORKERS_CUSTOM_ENGINES).");
@@ -376,6 +380,7 @@ export function engineEffortValue(spec: EngineSpec, tier: string): string | null
 
 /** Locate an engine's binary. Legacy kinds return null here (harness.ts uses findDsh/findClaude/findMuse). */
 export function findEngineBinary(spec: EngineSpec): string | null {
+  if (chatGPTOnly()) return spec.id === "codex" ? codexPath() : null;
   if (spec.kind === "dsh" || spec.kind === "muse") return null;
   if (spec.kind === "claude") return findClaudeOpt();
   const primary = spec.binEnv ? findOnPath(spec.binEnv, spec.bin ?? spec.id) : null;
@@ -427,6 +432,7 @@ export function claudeApiEnv(spec: EngineSpec, model: string, key: string): Reco
 
 /** Default engine when the caller names none: probe in order, legacy engines first. */
 export function pickDefaultEngine(): Engine {
+  if (chatGPTOnly()) return "codex";
   const env = Deno.env.get("DS_WORKERS_ENGINE")?.trim();
   if (env) return env;
   for (const id of ["dsh", "claude", "muse", "codex", "gemini", "opencode", "zcode", "kimi"]) {
@@ -453,6 +459,7 @@ export function maxWorkerDepth(): number {
 
 /** Whether this server process may hand the harness tools to its workers (depth + opt-out). */
 export function nestedAllowed(): boolean {
+  if (chatGPTOnly()) return false;
   if (Deno.env.get("DS_WORKERS_NESTED")?.trim().toLowerCase() === "off") return false;
   return workerDepth() < maxWorkerDepth();
 }

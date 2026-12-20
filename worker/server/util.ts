@@ -1,5 +1,6 @@
 // Shared helpers: paths, logging, processes, environment for DeepSeek workers.
 
+export const chatGPTOnly = () => Deno.env.get("RO_CHATGPT_ONLY") === "1";
 export const IS_WIN = Deno.build.os === "windows";
 export const SEP = IS_WIN ? "\\" : "/";
 export const HOME = Deno.env.get("USERPROFILE") ?? Deno.env.get("HOME") ?? ".";
@@ -274,6 +275,7 @@ export function cleanEnv(): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(Deno.env.toObject())) {
     const K = k.toUpperCase();
+    if (chatGPTOnly() && (/^(?:CODEX_(?!HOME$)|OPENAI_|AZURE_OPENAI_|MUSE_|DS_WORKERS_|PO_HOST_AGENT|GEMINI_|GOOGLE_API_)/.test(K) || K.endsWith("_API_KEY"))) continue;
     if (KEEP.has(K)) out[k] = v;
     else if (DROP.some((p) => K.startsWith(p)) || PRIVATE_KEYS.has(K)) continue;
     else out[k] = v;
@@ -344,6 +346,7 @@ export function engineFamily(engine: Engine): "deepseek" | "muse" | "other" {
 }
 
 export function defaultEngine(): Engine {
+  if (chatGPTOnly()) return "codex";
   const e = Deno.env.get("DS_WORKERS_ENGINE")?.trim();
   if (e) return e; // validated against the registry (server/engines.ts) at dispatch
   if (findDsh()) return "dsh";
@@ -354,18 +357,21 @@ export function defaultEngine(): Engine {
 
 /** Default worker model from DS_WORKERS_MODEL (any spec resolveWorkerModel accepts). */
 export function envDefaultModel(): string | undefined {
+  if (chatGPTOnly()) return;
   const v = Deno.env.get("DS_WORKERS_MODEL")?.trim();
   return v ? v : undefined;
 }
 
 /** Default reasoning-effort tier from DS_WORKERS_EFFORT (validated by the caller). */
 export function envDefaultEffort(): string | undefined {
+  if (chatGPTOnly()) return;
   const v = Deno.env.get("DS_WORKERS_EFFORT")?.trim();
   return v ? v : undefined;
 }
 
 /** Default sandbox setting from DS_WORKERS_SANDBOX=on|off (validated by the caller). */
 export function envDefaultSandbox(): string | undefined {
+  if (chatGPTOnly()) return;
   const v = Deno.env.get("DS_WORKERS_SANDBOX")?.trim().toLowerCase();
   return v ? v : undefined;
 }

@@ -63,7 +63,7 @@ const states = {
   timeout: "已超时",
   failed: "未通过",
 };
-const names = { codex: "Codex", muse: "Muse", dsh: "DSH" };
+const names = { codex: "Codex" };
 const kindNames = { paper: "文献", code: "代码", dataset: "数据集" };
 function stageName(id) {
   const [kind, index] = id.split("-");
@@ -485,7 +485,7 @@ $("prepare").onclick = () => {
         ? "从专用工作台链接启动模型，或把派工参数交给 dispatch。"
         : missing.length
         ? "未找到 " + missing.map((e) => e.label).join("、") +
-          "，可换用其他引擎。"
+          "，请先使用 ChatGPT 登录 Codex。"
         : "计划在 15 分钟内有效，只能启动一次。";
       $("workspace").scrollIntoView({ block: "nearest" });
     },
@@ -500,7 +500,7 @@ $("launch").onclick = () => {
   confirmAction(
     "启动 " + batch.tasks.length + " 个任务？",
     "将通过 " + engines +
-      " 处理本项目，研究问题、文件和上游报告可能发给对应模型服务商。请确认有权共享资料并承担可能的费用。\n\n预算为 " +
+      " 处理本项目。研究问题、文件和上游报告可能发送给 OpenAI，占用 ChatGPT 账号额度。请确认有权共享资料。\n\n预算为 " +
       batch.maxTokens + " tokens，实际用量可能超出。",
     "同意并启动",
     async () => {
@@ -1083,12 +1083,12 @@ for (const format of ["md", "json"]) {
 async function init() {
   setOptions($("lead"), Object.entries(names));
   setOptions($("reviewer"), Object.entries(names));
-  $("reviewer").value = "muse";
+  $("reviewer").value = "codex";
   changed();
   try {
     info = await api("info");
     workbench.update(info);
-    const options = info.engines.map(
+    const options = info.engines.filter((e) => e.id === "codex").map(
       (e) => [e.id, names[e.id] + (e.available ? "" : "（未检测到）")],
     );
     for (const id of ["lead", "reviewer"]) setOptions($(id), options);
@@ -1101,6 +1101,7 @@ async function init() {
         "请用本机研究工作台启动时提供的专用链接打开论文工作室。";
     }
   } catch (e) {
+    $("login-label").textContent = "连接失败，点击重试";
     toast(e.message);
   }
 }
@@ -1260,4 +1261,19 @@ const workbench = bindWorkbench({
     selectTab("history");
   },
 });
+$("subscription-check").onclick = async () => {
+  const control = $("subscription-check");
+  if (control.disabled) return;
+  control.disabled = true;
+  try {
+    info = await api("info");
+    workbench.update(info);
+    toast(info.subscription?.message ?? "请从专用工作台链接重新打开。");
+    if (prepared?.ticket) $("launch").disabled = !info.subscription?.available;
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    control.disabled = false;
+  }
+};
 init();

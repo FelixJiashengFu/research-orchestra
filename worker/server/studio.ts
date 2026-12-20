@@ -1,5 +1,11 @@
 // A loopback interface for structured study inputs. It never accepts a repo
 // path, CLI arguments, model flags, worker prompts or verification commands.
+import { draftWithCodex } from "./codex-draft.ts";
+import {
+  chatGPTOnly,
+  requireChatGPT,
+  subscriptionStatus,
+} from "./subscription.ts";
 import { core } from "./core.ts";
 import { math } from "./mathematics.ts";
 import { presentEngines, workerDepth } from "./engines.ts";
@@ -43,7 +49,7 @@ const assets = new Map([
   ["/studio/icon.svg", ["../icon.svg", "image/svg+xml"]],
 ]);
 
-const engines = ["codex", "muse", "dsh"];
+const engines = chatGPTOnly() ? ["codex"] : ["codex", "muse", "dsh"];
 const cleanFields = [
   "goal",
   "hypothesis",
@@ -78,13 +84,13 @@ function preview(a: Row) {
   }
   const { goal, sources, files } = studyInputs(a);
   const lead = a.lead ?? "codex";
-  const reviewer = a.reviewer ?? "muse";
+  const reviewer = a.reviewer ?? (chatGPTOnly() ? "codex" : "muse");
   const rounds = a.rounds ?? 0;
   if (
     typeof lead !== "string" || typeof reviewer !== "string" ||
     !engines.includes(lead) || !engines.includes(reviewer)
   ) {
-    throw new Error("Select a local study engine.");
+    throw new Error("请选择当前可用的研究引擎。订阅模式仅允许 Codex。");
   }
   if (
     typeof rounds !== "number" || !Number.isInteger(rounds) || rounds < 0 ||
@@ -139,13 +145,21 @@ async function action(
 ) {
   const privileged = permitted(req);
   if (
-    ["paper", "paper-bundle", "paper-venues", "paper-review", "paper-project"]
+    [
+      "paper",
+      "paper-bundle",
+      "paper-venues",
+      "paper-review",
+      "paper-project",
+      "paper-draft",
+    ]
       .includes(name)
   ) {
     if (!privileged) return error("请使用专用工作台链接。", 403);
     if (name === "paper-venues") return json(paperVenues());
     if (name === "paper") return json(await paperPreview(a));
     if (a.confirm !== true) return error("请先确认本次操作。", 403);
+    if (name === "paper-draft") return json(await draftWithCodex(a));
     if (name === "paper-project") return json(await saveProject(a));
     if (name === "paper-review") {
       const secret = launchSecret;
@@ -177,6 +191,9 @@ async function action(
     ) => ({ id, label, available }));
     return json({
       launch: privileged,
+      subscription: privileged && chatGPTOnly()
+        ? await subscriptionStatus()
+        : undefined,
       engines: choices,
       studies: H.studyRuns().map((r) => ({
         ...r,
@@ -207,6 +224,7 @@ async function action(
     if (!privileged || a.confirm !== true) {
       return error("需要从研究工作台启动，并明确同意调用模型。", 403);
     }
+    if (chatGPTOnly()) await requireChatGPT();
     const id = String(a.ticket);
     const prepared = tickets.get(id);
     tickets.delete(id);

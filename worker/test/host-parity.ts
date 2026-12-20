@@ -39,7 +39,7 @@ Deno.test("all five host command templates start the shared MCP", async () => {
       const child = new Deno.Command(command.command, {
         args,
         cwd,
-        env: { DS_WORKERS_HOME: scratch, DS_WORKERS_PANEL: "0", DENO_NO_UPDATE_CHECK: "1" },
+        env: { RO_CHATGPT_ONLY: "0", DS_WORKERS_HOME: scratch, DS_WORKERS_PANEL: "0", DENO_NO_UPDATE_CHECK: "1" },
         stdin: "piped",
         stdout: "piped",
         stderr: "inherit",

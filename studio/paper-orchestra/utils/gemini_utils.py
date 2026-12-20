@@ -39,7 +39,9 @@ def _redact(text) -> str:
 
 
 dot_file = os.path.join(os.path.dirname(__file__), "../.env")
-dotenv.load_dotenv(dot_file)
+# Research Orchestra: preserve the parent's credential-free environment.
+if os.getenv("RO_CHATGPT_ONLY") != "1":
+    dotenv.load_dotenv(dot_file)
 
 def get_genai_client(provider=None) -> genai.Client:
     """Returns a shared Gemini client (Vertex AI takes precedence over GEMINI_API_KEY).
