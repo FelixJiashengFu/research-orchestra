@@ -1,138 +1,147 @@
-/*
- * Worker panel (调度与工人) — shared stylesheet, linked from panel.ts as /assets/panel.css.
- *
- * Light dashboard theme: ink-navy text on a pale icy-blue / lavender ambient gradient.
- * Cards use translucent solid surfaces with borders and shadows (no imitation glass
- * material in CSS). The real Liquid Glass card is an upstream WebGL2 island mounted
- * by other code directly after #summary inside <div class="overview"> in the header;
- * this file only lays out its container (#glass-stage) and keeps the native counts
- * (#summary chips) as the fallback until the island signals .glass-ready.
- */
-
-/* ---------- Design tokens ---------- */
-
+/* Research Orchestra · worker dashboard. GlassCard, GlassButton and
+   GlassDialog use the shared packaged renderer. The host supplies the
+   backdrop, toolbar and native task list before the renderer mounts. */
 :root {
   color-scheme: light;
-
-  --ink: #16233f;          /* primary text (ink navy) */
-  --ink-soft: #2b3a5c;     /* headings inside cards, task titles */
-  --muted: #4c5b78;        /* secondary text, still AA on the lightest surfaces */
-  --faint: #5b6b88;        /* footer / least-important text */
-  --border: #c9d4e6;
-  --border-strong: #9fb0cc;
-  --row-border: #e0e7f2;
-
-  --surface: rgba(255, 255, 255, 0.82);  /* run cards over the ambient gradient */
-  --surface-solid: #ffffff;
-  --surface-hover: #eef3fd;
-
-  --blue: #1d4ed8;
-  --blue-strong: #1e40af;
-  --blue-bg: #dbeafe;
-  --lavender: #5b21b6;
-  --lavender-bg: #ede9fe;
-  --green: #166534;
-  --green-bg: #dcfce7;
-  --red: #991b1b;
-  --red-bg: #fee2e2;
-  --slate: #475569;
-  --slate-bg: #e8edf5;
-
-  --focus: #2563eb;
-
-  --radius-card: 18px;
-  --radius-control: 10px;
-  --shadow-card: 0 6px 24px rgba(30, 41, 82, 0.08);
-  --shadow-dialog: 0 24px 64px rgba(15, 23, 42, 0.28);
-
-  --content-max: 1060px;   /* same measure the inline stylesheet used for <main> */
+  --ink: #0b2749;
+  --ink-soft: #183d63;
+  --muted: #355472;
+  --faint: #375674;
+  --border: rgb(255 255 255 / 84%);
+  --border-strong: #95bad6;
+  --row-border: rgb(39 92 143 / 16%);
+  --surface: linear-gradient(130deg, rgb(255 255 255 / 78%), rgb(226 249 255 / 66%));
+  --surface-solid: #f7fcff;
+  --surface-hover: #eefaff;
+  --blue: #0064cf;
+  --blue-strong: #0059b9;
+  --blue-bg: #d9edff;
+  --lavender: #4d47ad;
+  --green: #00685d;
+  --green-bg: #d2fbf2;
+  --red: #a23032;
+  --red-bg: #ffebe9;
+  --slate: #3b5473;
+  --slate-bg: #e5f0fa;
+  --focus: #0052b5;
+  --radius-card: 26px;
+  --radius-control: 14px;
+  --shadow-card: inset 0 1px 1px var(--border), 0 12px 32px rgb(26 93 158 / 12%);
+  --shadow-dialog: 0 24px 64px rgb(15 44 74 / 28%);
+  --content-max: 1120px;
+  --canvas: #c5e3fc;
+  --sky: #8ec5ff;
+  --aqua: #8aebee;
+  --haze: #ecf8ff;
+  --arc: rgb(255 255 255 / 48%);
+  --gutter: clamp(12px, 3vw, 32px);
 }
 
-/* ---------- Base ---------- */
-
-* {
-  box-sizing: border-box;
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --ink: #f0f8ff;
+    --ink-soft: #deefff;
+    --muted: #bbd6ee;
+    --faint: #a8c9e6;
+    --border: rgb(162 217 255 / 31%);
+    --border-strong: #4d799b;
+    --row-border: rgb(161 211 255 / 17%);
+    --surface: linear-gradient(135deg, rgb(13 44 73 / 87%), rgb(9 37 67 / 72%));
+    --surface-solid: #123452;
+    --surface-hover: #1d456b;
+    --blue: #0062c3;
+    --blue-strong: #a2d6ff;
+    --blue-bg: #193e68;
+    --lavender: #cdbdff;
+    --green: #6ee8d7;
+    --green-bg: #10494a;
+    --red: #ffaaa5;
+    --red-bg: #612b39;
+    --slate: #d3e3f4;
+    --slate-bg: #233f5c;
+    --focus: #8dd7ff;
+    --canvas: #071629;
+    --sky: #0f4278;
+    --aqua: #005965;
+    --haze: #092039;
+    --arc: rgb(116 201 244 / 21%);
+    --shadow-card: inset 0 1px 1px rgb(255 255 255 / 8%), 0 12px 36px rgb(1 8 21 / 24%);
+  }
 }
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
 
 body {
   margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
-    "Microsoft YaHei", sans-serif;
+  padding: var(--gutter) var(--gutter) 0;
+  min-height: 100vh;
+  line-height: 1.5;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   color: var(--ink);
-  background-color: #edf1f8;
+  background-color: var(--canvas);
   background-image:
-    radial-gradient(1100px 520px at 8% -10%, rgba(125, 180, 255, 0.38), transparent 60%),
-    radial-gradient(900px 480px at 92% -12%, rgba(196, 181, 253, 0.42), transparent 62%),
-    radial-gradient(1200px 700px at 50% 115%, rgba(167, 139, 250, 0.22), transparent 60%),
-    linear-gradient(180deg, #f4f7fd 0%, #edf1f9 45%, #e9edf8 100%);
-  background-attachment: fixed;
+    radial-gradient(ellipse 91% 80% at 13% -16%, transparent 99.4%, var(--arc) 99.65%, transparent 100%),
+    radial-gradient(ellipse 86% 74% at 89% 114%, transparent 99.4%, var(--arc) 99.65%, transparent 100%),
+    radial-gradient(ellipse 60% 61% at 92% 7%, var(--aqua), transparent 86%),
+    radial-gradient(ellipse 58% 60% at -4% 92%, var(--aqua), transparent 98%),
+    linear-gradient(145deg, var(--sky), var(--haze) 40%, var(--canvas) 62%, var(--sky));
 }
 
-::selection {
-  background: var(--lavender-bg);
+::selection { background: var(--blue-bg); color: var(--ink); }
+
+header, main, #workflow, footer {
+  margin-inline: auto;
+  max-width: var(--content-max);
 }
 
-/* ---------- Header ---------- */
-
-/* Match the main column and give the glass a colored backdrop to refract. */
-header {
-  position: relative;
-  padding: 16px 20px 12px;
-  padding-inline: max(20px, calc((100vw - var(--content-max)) / 2 + 20px));
-  background:
-    radial-gradient(ellipse at 16% 95%, #9dc8ff 0, transparent 46%),
-    radial-gradient(ellipse at 89% 90%, #cec0f8 0, transparent 53%),
-    linear-gradient(165deg, #f7faff 5%, #e8efff 96%);
-  border-bottom: 1px solid var(--border);
-  box-shadow: 0 4px 18px rgba(30, 41, 82, 0.06);
-}
-
-.hrow {
+.hrow, .brand, .connection, .back, .board-tools, .search {
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
+  align-items: center;
 }
-
-h1 {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  color: var(--ink);
+.hrow { gap: 20px; }
+.brand { gap: 12px; margin-right: auto; }
+.brand img {
+  display: block;
+  border-radius: 16px;
+  background: #f4fbff;
+  object-fit: contain;
+  box-shadow: 0 4px 14px rgb(9 76 125 / 14%);
 }
-
-.sub {
-  margin-top: 3px;
-  font-size: 12.5px;
-  color: var(--muted);
-}
-
-#updated {
-  font-size: 12.5px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
+.brand-name { font-size: 14px; font-weight: 640; color: var(--ink-soft); }
+h1 { margin: 0; font-weight: 720; line-height: 1.22; font-size: clamp(24px, 3vw, 30px); }
+.connection { gap: 12px; color: var(--muted); font-size: 13px; }
+#updated { font-variant-numeric: tabular-nums; white-space: nowrap; }
+#connection-mode { padding-right: 12px; border-right: 1px solid var(--row-border); }
 .conn {
   display: inline-block;
   width: 8px;
   height: 8px;
-  margin-right: 6px;
+  margin-right: 7px;
   border-radius: 50%;
-  background: #94a3b8;
+  background: #7492b2;
   vertical-align: 1px;
+  box-shadow: 0 0 0 2px var(--border);
 }
-
-.conn.ok {
-  background: #16a34a;
+.conn.ok { background: #009b79; }
+.conn.bad { background: #d73347; }
+.back {
+  flex: none;
+  justify-content: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 0 17px;
+  color: white;
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 620;
+  border: 1px solid rgb(255 255 255 / 40%);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #147ee8, #0055c8);
+  box-shadow: inset 0 1px 2px rgb(255 255 255 / 42%), 0 5px 13px rgb(0 80 180 / 23%);
 }
-
-.conn.bad {
-  background: #dc2626;
-}
+.back:hover { background: #0058bc; }
 
 /* ---------- Overview: native counts fallback + glass island stage ---------- */
 
@@ -144,7 +153,7 @@ h1 {
    the island's internal layout is tuned by whoever integrates it. */
 .overview {
   display: block;
-  margin-top: 12px;
+  margin-top: 24px;
 }
 
 .overview:has(.glass-ready) #summary {
@@ -176,8 +185,8 @@ h1 {
 
 .chip.work {
   color: var(--blue-strong);
-  background: #e3ecfd;
-  border-color: #b3c8f5;
+  background: var(--blue-bg);
+  border-color: var(--border);
 }
 
 .chip.rest {
@@ -215,9 +224,6 @@ h1 {
    then the native board is swapped out (it remains the no-JS fallback). */
 #glass-runs {
   display: none;
-  max-width: var(--content-max);
-  margin: 0 auto;
-  padding: 20px 20px 36px;
 }
 
 body.glass-runs-ready #glass-runs {
@@ -248,14 +254,12 @@ body.glass-runs-ready #runs {
 /* ---------- Run cards ---------- */
 
 #workflow {
-  max-width: calc(var(--content-max) - 40px);
-  width: calc(100% - 40px);
-  margin: 18px auto 0;
+  margin-top: 18px;
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
   background: var(--surface);
-  padding: 14px 18px;
+  padding: 20px 24px;
 }
 .flow-top, #flow-gates {
   display: flex;
@@ -263,15 +267,15 @@ body.glass-runs-ready #runs {
   flex-wrap: wrap;
   gap: 8px 12px;
 }
-#flow-title { font-size: 16px; color: var(--ink); margin: 0; }
+#flow-title { font-size: 18px; color: var(--ink); margin: 0; }
 #flow-picker {
   font: 13px ui-monospace, Consolas, monospace;
   min-height: 34px;
   max-width: 100%;
   border: 1px solid var(--border);
   padding: 4px 8px;
-  border-radius: 8px;
-  background: white;
+  border-radius: var(--radius-control);
+  background: var(--surface-solid);
   color: var(--ink-soft);
 }
 #flow-picker:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
@@ -296,14 +300,8 @@ body.glass-runs-ready #runs {
 }
 @media (max-width: 525px) {
   #flow-metrics { grid-template-columns: 1fr 1fr; }
-  #workflow { width: calc(100% - 24px); padding: 12px; }
+  #workflow { padding: 16px; }
   #flow-picker { font-size: 12px; }
-}
-
-main {
-  max-width: var(--content-max);
-  margin: 0 auto;
-  padding: 20px 20px 36px;
 }
 
 .run {
@@ -557,7 +555,7 @@ dialog {
   padding: 24px 22px 20px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-card);
-  background: linear-gradient(180deg, #ffffff, #f3f6fd);
+  background: var(--surface-solid);
   color: var(--ink);
   box-shadow: var(--shadow-dialog);
 }
@@ -626,7 +624,7 @@ dialog p {
 }
 
 #settings-save:hover {
-  background: var(--blue-strong);
+  background: #0054b1;
 }
 
 #settings-save:active {
@@ -649,55 +647,143 @@ dialog p {
   display: none;
 }
 
-/* ---------- Empty state and footer ---------- */
-
+/* ---------- Search and task board ---------- */
+main { margin-top: 18px; }
+.board-tools {
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 6px 0;
+  margin-bottom: 12px;
+}
+.board-tools h2 { margin: 0 auto 0 2px; font-size: 20px; font-weight: 680; }
+#run-count {
+  color: var(--muted);
+  margin-inline-start: 5px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.search, #phase-filter {
+  min-height: 42px;
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-size: 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  padding-inline: 14px;
+  box-shadow: inset 0 1px 1px var(--border), 0 3px 10px rgb(28 69 104 / 6%);
+}
+.search { gap: 8px; cursor: text; width: min(310px, 100%); min-width: 0; }
+.search input {
+  border: 0;
+  color: inherit;
+  background: none;
+  padding: 0;
+  min-width: 0;
+  flex: 1;
+  min-height: 40px;
+}
+.search input::placeholder { color: var(--muted); opacity: 1; }
+.search:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
+.search input:focus-visible { outline: none; }
+#phase-filter { cursor: pointer; }
+#phase-filter option { background-color: var(--surface-solid); }
+#glass-runs .lg-empty { display: none; }
 .empty {
-  padding: 48px 20px;
-  border: 1px dashed var(--border-strong);
+  padding: clamp(36px, 6vw, 76px) 18px;
+  border: 1px solid var(--border);
   border-radius: var(--radius-card);
   background: var(--surface);
   color: var(--muted);
-  font-size: 13.5px;
-  line-height: 1.6;
+  font-size: 14px;
+  line-height: 1.7;
   text-align: center;
+  box-shadow: var(--shadow-card);
 }
-
-.empty-title {
-  margin-bottom: 8px;
-  font-size: 18px;
-  font-weight: 700;
+.empty svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto 16px;
+  color: var(--blue-strong);
+  filter: drop-shadow(0 5px 7px rgb(5 90 180 / 16%));
+}
+.empty h2 {
   color: var(--ink);
+  font-size: 22px;
+  margin: 0 0 6px;
 }
+.empty p { margin: 0; }
+#clear-filter { margin-top: 10px; }
 
 footer {
-  padding: 0 20px 24px;
+  padding: 12px 16px 24px;
   font-size: 12.5px;
   line-height: 1.6;
   color: var(--faint);
   text-align: center;
 }
 
+/* Host typography for the existing Liquid Glass island. */
+#glass-stage .lg-card, #glass-runs .lg-run {
+  color: var(--ink);
+  border-color: var(--border);
+  overflow-wrap: anywhere;
+}
+#glass-stage .lg-card { padding: 20px 24px; }
+#glass-stage .lg-title { font-size: 18px; }
+#glass-stage .lg-grid { gap: 0; }
+#glass-stage .lg-stat { padding-inline-start: clamp(16px, 4vw, 52px); gap: 5px; }
+#glass-stage .lg-stat + .lg-stat { border-left: 1px solid var(--row-border); }
+#glass-stage .lg-label { color: var(--muted); font-size: 14px; opacity: 1; }
+#glass-stage .lg-num { font-size: clamp(26px, 3.2vw, 36px); letter-spacing: -.03em; }
+#glass-stage .lg-rest .lg-dot { background: #8496aa; }
+#glass-stage .lg-done .lg-dot { background: #00a48c; }
+#glass-stage .lg-work .lg-dot { background: #077bef; }
+
+#glass-runs .lg-run { margin-bottom: 18px; padding: 18px 24px 6px; }
+#glass-runs .lg-run-head, #glass-runs .lg-task { border-color: var(--row-border); }
+#glass-runs .lg-run-id { font-size: 16px; }
+#glass-runs .lg-ttitle, #glass-runs .lg-tnow { color: var(--ink-soft); }
+#glass-runs .lg-repo, #glass-runs .lg-rhs, #glass-runs .lg-tlast, #glass-runs .lg-task-meta {
+  color: var(--muted);
+}
+#glass-runs .lg-tag { background-color: var(--blue-bg); color: var(--blue-strong); }
+#glass-runs .lg-tag-ok { background-color: var(--green-bg); color: var(--green); }
+#glass-runs .lg-pill { background-color: var(--slate-bg); color: var(--slate); }
+#glass-runs .lg-terr, #glass-dialog .lg-dialog-error { color: var(--red); }
+#glass-runs .lg-next { color: var(--lavender); }
+#glass-dialog .lg-dialog-field, #glass-dialog .lg-dialog-input { color: var(--ink); }
+#glass-dialog .lg-dialog-input { background-color: var(--surface-solid); border: 1px solid var(--border-strong); }
+
 /* ---------- Narrow screens ---------- */
 
 @media (max-width: 760px) {
+  .hrow { flex-wrap: wrap; gap: 12px; }
+  .connection { order: 3; width: 100%; justify-content: space-between; }
+  #connection-mode { border: 0; }
+  .overview { margin-top: 14px; }
+  .board-tools h2 { width: 100%; }
+  .search { flex: 1; }
+  .search input, #phase-filter { font-size: 16px; }
   .tmeta {
     max-width: 230px;
   }
 }
 
 @media (max-width: 580px) {
-  header {
-    padding: 14px 16px 12px;
-  }
-
-  h1 {
-    font-size: 20px;
-  }
-
-  main {
-    padding: 12px 12px 28px;
-  }
-
+  .brand img { width: 44px; height: 44px; border-radius: 12px; }
+  .brand-name { font-size: 12px; }
+  .brand { gap: 8px; }
+  .back { font-size: 13px; padding-inline: 12px; }
+  .hrow { gap: 10px 4px; }
+  #glass-stage .lg-card, #glass-runs .lg-run { padding: 16px; }
+  #glass-stage .lg-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  #glass-stage .lg-stat { padding: 0; align-items: center; }
+  #glass-stage .lg-label { gap: 4px; font-size: 12px; }
+  #glass-stage .lg-dot { width: 6px; height: 6px; }
+  #glass-runs .lg-task { display: grid; grid-template-columns: 10px minmax(0, 1fr); }
+  #glass-runs .lg-task-meta { grid-column: 2; max-width: none; align-items: flex-start; text-align: left; }
+  #glass-runs .lg-rhs { width: 100%; margin: 0; }
   .run {
     padding: 12px 12px 8px;
   }
@@ -750,11 +836,11 @@ footer {
 
 @media (prefers-contrast: more) {
   :root {
-    --muted: #33415e;
-    --faint: #3d4c6a;
-    --border: #8fa1c0;
-    --border-strong: #6b7fa3;
-    --surface: #ffffff;
+    --muted: var(--ink);
+    --faint: var(--ink);
+    --border: var(--ink-soft);
+    --border-strong: var(--ink-soft);
+    --surface: var(--surface-solid);
   }
 
   .run {

@@ -1,10 +1,11 @@
 // No frameworks or external assets. Every title, report and provider response
 // is untrusted text. Only the browser's own local API accepts actions.
+import { bindWorkbench } from "./workbench.js";
 import { bindMath } from "./math.js";
 import { bindPaper } from "./paper.js";
 const $ = (id) => document.getElementById(id);
 const session = new URLSearchParams(location.hash.slice(1)).get("session");
-let tab = "design",
+let tab = "home",
   info = { studies: [] },
   prepared,
   registeredTable,
@@ -139,8 +140,14 @@ function confirmAction(title, message, yes, callback, retry = false) {
 for (const el of document.querySelectorAll("[data-close]")) {
   el.onclick = () => el.closest("dialog").close();
 }
-function selectTab(id) {
+function selectTab(id, startColumn = 0) {
   tab = id;
+  workbench.closeNav();
+  if (id === "home") {
+    api("info").then((current) => {
+      if (tab === "home") workbench.update(current);
+    }).catch((e) => toast(e.message));
+  }
   for (const el of document.querySelectorAll("nav button")) {
     const on = el.dataset.tab === id;
     if (on) el.setAttribute("aria-current", "page");
@@ -149,7 +156,7 @@ function selectTab(id) {
   }
   clearTimeout(historyTimer);
   if (id === "compare") {
-    if (!comparison) compute();
+    if (!comparison) compute(startColumn);
     else renderChart();
   }
   if (id === "history") loadRuns();
@@ -157,6 +164,10 @@ function selectTab(id) {
   else mathematics.hide();
   if (id !== "paper") paper.hide();
   globalThis.scrollTo(0, 0);
+  const heading = $(id).querySelector("h1");
+  heading.tabIndex = -1;
+  heading.focus({ preventScroll: true });
+  document.title = heading.textContent + " · Research Orchestra";
 }
 for (const el of document.querySelectorAll("nav button")) {
   el.onclick = () => selectTab(el.dataset.tab);
@@ -777,11 +788,13 @@ function invalidate() {
   $("which").replaceChildren();
   $("which").hidden = true;
   $("analysis-results").replaceChildren();
-  for (const id of ["to-study", "to-math", "to-paper", "export-md", "export-json"]) {
+  for (
+    const id of ["to-study", "to-math", "to-paper", "export-md", "export-json"]
+  ) {
     $(id).disabled = true;
   }
 }
-async function compute() {
+async function compute(startColumn = 0) {
   invalidate();
   const v = analysisVersion;
   $("table-error").textContent = "";
@@ -794,15 +807,27 @@ async function compute() {
       comparison.summary.rounds.map((row, i) => [String(i), row.method]),
     );
     $("which").hidden = false;
+    $("which").selectedIndex = Math.min(
+      startColumn,
+      comparison.summary.rounds.length - 1,
+    );
     renderChart();
-    for (const id of ["to-study", "to-math", "to-paper", "export-md", "export-json"]) {
+    for (
+      const id of [
+        "to-study",
+        "to-math",
+        "to-paper",
+        "export-md",
+        "export-json",
+      ]
+    ) {
       $(id).disabled = false;
     }
   } catch (e) {
     if (v === analysisVersion) $("table-error").textContent = e.message;
   }
 }
-$("compute").onclick = compute;
+$("compute").onclick = () => compute();
 $("which").onchange = renderChart;
 $("csv").value = csvSample;
 $("sample-table").onclick = () => {
@@ -830,7 +855,7 @@ $("table-file").onchange = async () => {
 };
 for (const id of ["csv", "metric", "unit", "direction"]) {
   $(id).oninput = () => {
-    if (id === "csv") $("table-label").textContent = "手动输入";
+    $("table-label").textContent = "手动输入";
     invalidate();
   };
 }
@@ -859,6 +884,7 @@ function clearReport() {
 async function loadRuns() {
   try {
     info = await api("info");
+    workbench.update(info);
     const options = info.studies.map(
       (r) => [
         r.id,
@@ -1061,13 +1087,16 @@ async function init() {
   changed();
   try {
     info = await api("info");
+    workbench.update(info);
     const options = info.engines.map(
       (e) => [e.id, names[e.id] + (e.available ? "" : "（未检测到）")],
     );
     for (const id of ["lead", "reviewer"]) setOptions($(id), options);
     if (!info.launch) {
       $("preview-badge").textContent = "仅规划与分析";
-      $("to-paper").hidden = $("paper-demo").disabled = $("paper-import").disabled = true;
+      $("to-paper").hidden = true;
+      $("paper-demo").disabled = true;
+      $("paper-import").disabled = true;
       $("paper-error").textContent =
         "请用本机研究工作台启动时提供的专用链接打开论文工作室。";
     }
@@ -1104,8 +1133,21 @@ const mathematics = bindMath({
   },
 });
 const paper = bindPaper({
-  $, api, button, text, download, confirmAction, selectTab, toast,
-  fmt, signed, trend, kindNames, svg, readFile, hasComparison: () => !!comparison,
+  $,
+  api,
+  button,
+  text,
+  download,
+  confirmAction,
+  selectTab,
+  toast,
+  fmt,
+  signed,
+  trend,
+  kindNames,
+  svg,
+  readFile,
+  hasComparison: () => !!comparison,
 });
 $("open-paper").onclick = () => selectTab("paper");
 $("to-paper").onclick = () => {
@@ -1114,7 +1156,7 @@ $("to-paper").onclick = () => {
   paper.open({
     source: "table",
     table,
-    ...(table.csv === csvSample
+    ...($("table-label").textContent === "模拟数据"
       ? { goal: "模拟数据中的" + table.metric + "配对比较" }
       : {}),
   });
@@ -1157,4 +1199,65 @@ $("report-math").onclick = () => {
       evidence.slice(0, 4400) + "\n" + report.markdown.slice(0, 11000),
   );
 };
+const workbench = bindWorkbench({
+  api,
+  go: selectTab,
+  icon,
+  svg,
+  button,
+  text,
+  csvSample,
+  toast,
+  quick(goal) {
+    const set = () => {
+      $("study-goal").value = goal;
+      $("quick-goal").value = "";
+      changed();
+      selectTab("design");
+      $("study-goal").focus();
+    };
+    const previous = request().goal;
+    if (previous && goal !== previous) {
+      confirmAction(
+        "更新当前研究问题？",
+        "将替换编辑中的研究问题，保留假设、资料和任务设置。",
+        "更新问题",
+        set,
+      );
+    } else set();
+  },
+  loadTable(data, startColumn = 0) {
+    if (!data) return;
+    const apply = () => {
+      for (const key of ["csv", "metric", "unit", "direction"]) {
+        $(key).value = data[key];
+      }
+      $("table-label").textContent = "模拟数据";
+      invalidate();
+      selectTab("compare", startColumn);
+    };
+    if (
+      $("table-label").textContent !== "模拟数据" ||
+      (![$("metric").value, $("unit").value].every(Boolean))
+    ) {
+      confirmAction(
+        "载入模拟数据？",
+        "现有表格与分析设置将被替换。",
+        "载入示例",
+        apply,
+      );
+    } else apply();
+  },
+  openPaper(venue) {
+    if (!info.launch) {
+      selectTab("paper");
+      return;
+    }
+    paper.open({ source: "demo", venue });
+  },
+  run(id) {
+    selectedRun = id;
+    selectTab("history");
+  },
+});
 init();

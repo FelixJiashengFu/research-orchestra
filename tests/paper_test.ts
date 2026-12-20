@@ -164,6 +164,27 @@ Deno.test("authenticated workbench, single-purpose local exports and explicit re
       body: JSON.stringify(data),
     });
   try {
+    const assets = {
+      "workbench.js": "text/javascript",
+      "workbench.css": "text/css",
+      "mark.png": "image/png",
+      "glass-crane.png": "image/png",
+      "assay.csv": "text/csv",
+    };
+    for (const [file, type] of Object.entries(assets)) {
+      const res = await fetch(origin + "/studio/" + file);
+      assert.equal(res.status, 200, file);
+      assert.equal(res.headers.get("content-type")?.split(";")[0], type);
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      assert(bytes.length > 0);
+      if (type === "image/png") {
+        assert.deepEqual([...bytes.slice(0, 4)], [137, 80, 78, 71]);
+      }
+    }
+    const privatePath = await fetch(origin + "/studio/assets/mark.png");
+    assert.equal(privatePath.status, 404);
+    await privatePath.body?.cancel();
+
     for (
       const name of [
         "paper",

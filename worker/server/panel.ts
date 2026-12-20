@@ -208,18 +208,29 @@ const HTML = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>调度与工人 · 工人面板</title>
-<link rel="icon" href="data:,">
-<link rel="stylesheet" href="/assets/panel.css">
+<title>Research Orchestra · 工人面板</title>
+<meta name="description" content="调度与工人 · 查看任务进度、模型和复核记录">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/studio/mark.png">
 <link rel="stylesheet" href="/assets/liquid-glass.css">
+<link rel="stylesheet" href="/assets/panel.css">
 <script defer src="/assets/liquid-glass.js"></script>
 </head>
 <body>
 <header>
 <div class="hrow">
-<div><h1>调度与工人</h1><div class="sub">工人面板 · <span id="connection-mode">本地会话</span> · DeepSeek Harness</div></div>
-<a href="/studio" style="color:inherit">研究工作台</a>
-<div id="updated"><span class="conn" id="conn"></span>连接中…</div>
+<div class="brand">
+  <img src="/studio/mark.png" alt="" width="60" height="60">
+  <div><div class="brand-name">Research Orchestra</div><h1>工人面板</h1></div>
+</div>
+<div class="connection">
+  <span id="connection-mode">本地会话</span>
+  <span id="updated"><span class="conn" id="conn"></span>连接中…</span>
+</div>
+<a class="back" href="/studio">
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+  研究工作台
+</a>
 </div>
 <div class="overview"><div id="summary"></div><div id="glass-stage"></div></div>
 </header>
@@ -238,10 +249,49 @@ const HTML = `<!doctype html>
 </div>
 </div>
 </section>
-<main id="runs"></main>
+<main>
+<div class="board-tools" id="board-tools" hidden>
+  <h2>运行记录 <span id="run-count" role="status"></span></h2>
+  <label class="search">
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+    <input type="search" id="run-search" aria-label="搜索运行编号、项目、任务或模型" placeholder="搜索任务" title="可按运行编号、项目、任务或模型搜索" maxlength="128" autocomplete="off">
+  </label>
+  <select id="phase-filter" aria-label="按工人状态筛选任务">
+    <option value="">全部状态</option>
+    <option value="working">工作中</option>
+    <option value="resting">待命</option>
+    <option value="done">已完工</option>
+    <option value="failed">异常</option>
+  </select>
+</div>
+<section class="empty" id="standby" hidden aria-labelledby="idle-title">
+  <svg viewBox="0 0 260 122" width="260" height="122" fill="none" aria-hidden="true">
+    <defs>
+      <linearGradient id="blue" x1=".15" y1="0" x2=".7" y2="1"><stop stop-color="#b5efff"/><stop offset=".48" stop-color="#369cf9"/><stop offset="1" stop-color="#0054cf"/></linearGradient>
+      <linearGradient id="teal" x1=".15" y1="0" x2=".7" y2="1"><stop stop-color="#c1ffff"/><stop offset=".5" stop-color="#32d7d7"/><stop offset="1" stop-color="#008697"/></linearGradient>
+    </defs>
+    <g stroke="currentColor" stroke-width="2">
+      <path d="M35 61c54 0 44-34 91-34s37 34 95 34m-186 0c54 0 44 34 91 34s37-34 95-34"/>
+      <path d="M35 61h186" stroke-dasharray="3 5"/>
+    </g>
+    <g stroke="white" stroke-width="2" fill="url(#blue)">
+      <circle cx="34" cy="61" r="17"/><circle cx="128" cy="27" r="12"/><circle cx="128" cy="95" r="12"/>
+      <circle cx="224" cy="61" r="20" fill="url(#teal)"/>
+      <path d="m215 61 6 6 12-13" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    </g>
+  </svg>
+  <h2 id="idle-title">等待第一组任务</h2>
+  <p>派工后，可在这里跟踪各项任务的进度、检查结果和重试记录。</p>
+</section>
+<div class="empty" id="no-matches" hidden>
+  <h2>没有匹配的任务</h2>
+  <button id="clear-filter" type="button">清除筛选</button>
+</div>
+<div id="runs"></div>
 <div id="glass-runs"></div>
+</main>
 <div id="glass-dialog"></div>
-<footer>面板由 harness 服务在本机提供（127.0.0.1），数据每秒刷新；关闭网页不会影响工人，浏览器里重新打开本页即可。</footer>
+<footer>本机面板每秒刷新一次。关闭网页后，已启动的工人会继续运行。</footer>
 <dialog id="settings" aria-labelledby="settings-title" aria-describedby="settings-note">
 <form id="settings-form">
 <h2 id="settings-title">更换模型和档位</h2>
@@ -262,6 +312,8 @@ const HTML = `<!doctype html>
 <script>
 var updated=document.getElementById('updated');
 var runsEl=document.getElementById('runs');
+var searchField=document.getElementById('run-search');
+var phaseField=document.getElementById('phase-filter');
 var dialog=document.getElementById('settings');
 var form=document.getElementById('settings-form');
 var modelField=form.elements.namedItem('model');
@@ -333,6 +385,28 @@ function renderWorkflow(snap){
   document.getElementById('flow-guidance').textContent=text.join(' · ')||'暂无额外风险信号';
 }
 picker.addEventListener('change',function(){if(latest)renderWorkflow(latest);});
+// Filtering only changes the board. Counts, acceptance and action targets
+// always refer to the full current snapshot.
+function visibleRuns(runs){
+  var query=searchField.value.trim().toLowerCase(),phase=phaseField.value;
+  if(!query&&!phase)return runs;
+  function match(fields){return fields.some(function(value){return String(value||'').toLowerCase().includes(query);});}
+  return runs.flatMap(function(run){
+    var project=String(run.repo||'').split(String.fromCharCode(92)).join('/').split('/').filter(Boolean).pop();
+    var whole=!query||match([run.id,project]);
+    var tasks=run.tasks.filter(function(t){
+      return (!phase||phase===t.phase)&&(whole||match([t.id,t.title,t.engine,t.engineLabel,t.model]));
+    });
+    if(tasks.length)return [{...run,tasks:tasks}];
+    return whole&&!phase?[run]:[];
+  });
+}
+function refreshBoard(){if(latest)render(latest);}
+searchField.addEventListener('input',refreshBoard);
+phaseField.addEventListener('change',refreshBoard);
+document.getElementById('clear-filter').addEventListener('click',function(){
+  searchField.value='';phaseField.value='';refreshBoard();searchField.focus();
+});
 function render(snap){
   latest=snap;
   renderWorkflow(snap);
@@ -341,9 +415,17 @@ function render(snap){
   (snap.runs||[]).forEach(function(r){['working','resting','done','failed'].forEach(function(k){totals[k]+=r.counts[k]||0;});});
   document.getElementById('summary').innerHTML='<span class="chip work">工作中 '+totals.working+'</span><span class="chip rest">休息待命 '+totals.resting+'</span><span class="chip done">已完工 '+totals.done+'</span><span class="chip fail">异常 '+totals.failed+'</span>';
   document.dispatchEvent(new CustomEvent('worker-panel-summary',{detail:totals}));
-  document.dispatchEvent(new CustomEvent('worker-panel-snapshot',{detail:snap}));
+  var visible=visibleRuns(snap.runs);
+  var count=document.getElementById('run-count');
+  var taskCount=visible.reduce(function(n,run){return n+run.tasks.length;},0);
+  var label=visible.length+' 组 · '+taskCount+' 项任务';
+  if(count.textContent!==label)count.textContent=label;
+  document.getElementById('board-tools').hidden=!snap.runs.length;
+  document.getElementById('standby').hidden=!!snap.runs.length;
+  document.getElementById('no-matches').hidden=!snap.runs.length||!!visible.length;
+  document.dispatchEvent(new CustomEvent('worker-panel-snapshot',{detail:{...snap,runs:visible}}));
   if(dialog.open)return;
-  var markup=(snap.runs||[]).map(function(r){
+  var markup=visible.map(function(r){
     var repoBase=String(r.repo||'').replace(/\\\\/g,'/').replace(/\\/+$/,'').split('/').pop()||r.repo;
     var head='<div class="run-head"><span class="run-id">'+esc(r.id)+'</span><span class="tag">'+esc(r.engineLabel)+' 工人</span><span class="repo">'+esc(repoBase)+'</span>'+(r.landed?'<span class="tag ok">已落地</span>':'')+'<span class="rhs">墙钟 '+fmtMs(r.wallMs)+' · 工人合计 '+fmtMs(r.workerMs)+(r.ratio?' · '+r.ratio.toFixed(1)+'x 并行':'')+'</span></div>';
     var rows=r.tasks.map(function(t){
@@ -363,7 +445,6 @@ function render(snap){
     }).join('');
     return '<section class="run">'+head+rows+'</section>';
   }).join('');
-  if(!markup)markup='<div class="empty"><div class="empty-title">还没有工人开工</div><div>调度方发出 dispatch 后，这里会立刻出现工人们的工作与休息情况。</div></div>';
   if(markup===previousMarkup)return;
   var active=document.activeElement?.closest('.settings-open');
   var focus=active&&active.dataset;
@@ -421,7 +502,7 @@ async function tick(){
     if(poll!==pollId)return;
     render(s);
     document.getElementById('conn').className='conn ok';
-    updated.childNodes[1].textContent='更新于 '+new Date().toLocaleTimeString();
+    updated.childNodes[1].textContent='更新于 '+new Date().toLocaleTimeString('zh-CN',{hour12:false});
   }catch(e){
     if(poll!==pollId)return;
     document.getElementById('conn').className='conn bad';

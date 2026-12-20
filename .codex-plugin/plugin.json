@@ -1,6 +1,6 @@
 {
   "name": "research-orchestra",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "从配对数据、并行实验到可追踪的论文稿件，复算数值并按检查结果安排独立复核。",
   "author": {
     "name": "Jiasheng Fu",
@@ -34,6 +34,8 @@
       "用 Research Orchestra 的模拟实验生成论文预览和复核计划，不要派工。",
       "打开 Research Orchestra 研究工作台，不启动模型。"
     ],
-    "logo": "./worker/icon.svg"
+    "logo": "./worker/server/studio/assets/mark.png",
+    "composerIcon": "./worker/server/studio/assets/mark.png",
+    "brandColor": "#0069DA"
   }
 }

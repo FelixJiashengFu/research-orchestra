@@ -35,6 +35,11 @@ const assets = new Map([
   ["/studio/paper.js", ["./studio/paper.js", "text/javascript"]],
   ["/studio/math.js", ["./studio/math.js", "text/javascript"]],
   ["/studio/studio.css", ["./studio/studio.css", "text/css"]],
+  ["/studio/mark.png", ["./studio/assets/mark.png", "image/png"]],
+  ["/studio/glass-crane.png", ["./studio/assets/glass-crane.png", "image/png"]],
+  ["/studio/workbench.css", ["./studio/workbench.css", "text/css"]],
+  ["/studio/workbench.js", ["./studio/workbench.js", "text/javascript"]],
+  ["/studio/assay.csv", ["../../examples/assay.csv", "text/csv"]],
   ["/studio/icon.svg", ["../icon.svg", "image/svg+xml"]],
 ]);
 
@@ -267,7 +272,12 @@ export async function studioHandler(
   if (req.method === "GET" && asset) {
     const [path, type] = asset;
     return new Response(await Deno.readFile(new URL(path, import.meta.url)), {
-      headers: { ...headers, "content-type": type + "; charset=utf-8" },
+      headers: {
+        ...headers,
+        "content-type": type.startsWith("text/")
+          ? type + "; charset=utf-8"
+          : type,
+      },
     });
   }
   if (req.method !== "POST" || !url.pathname.startsWith("/studio/api/")) {

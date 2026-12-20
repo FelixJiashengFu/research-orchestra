@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>研究工作台 · Research Orchestra</title>
-  <link rel="icon" href="/studio/icon.svg">
+  <link rel="icon" href="/studio/mark.png">
   <link rel="stylesheet" href="/studio/studio.css">
+  <link rel="stylesheet" href="/studio/workbench.css">
   <script type="module" src="/studio/app.js"></script>
 </head>
 <body>
@@ -27,25 +28,120 @@
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></symbol>
   <symbol id="i-paper" viewBox="0 0 24 24"><path d="M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7M17 3l4 4M7.5 16.5l1-4L18 3a2 2 0 0 1 3 3l-9.5 9.5z"/></symbol>
   <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2h-4v-8H9v8H5a2 2 0 0 1-2-2Z"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 3v17h17M8 16v-4m5 4V6m5 10V9"/></symbol>
+  <symbol id="i-math" viewBox="0 0 24 24"><path d="M17 4c-4-2-5 1-6 8s-3 10-7 8M6 10h10m-2 5 6 6m0-6-6 6"/></symbol>
+  <symbol id="i-lab" viewBox="0 0 24 24"><path d="M9 3h6m-5 0v6L4 18a2 2 0 0 0 2 3h12a2 2 0 0 0 2-3l-6-9V3M7 14h10M10 17h.1M14 18h.1"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.4"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 4v16M6 9h1m-1 3h1"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-3-2-6-2-10-1v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1v14"/></symbol>
+  <symbol id="i-orbit" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="10" ry="3.8" transform="rotate(-37 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="3.8" transform="rotate(37 12 12)"/><circle cx="12" cy="12" r="1"/></symbol>
 </svg>
-<header class="top">
- <div class="top-inner">
-  <div class="brand"><img src="/studio/icon.svg" alt="" width="32" height="32"><span>Research Orchestra</span></div>
-  <nav aria-label="工作台功能">
-    <button data-tab="design" aria-current="page"><svg><use href="#i-route"/></svg>研究设计</button>
-    <button data-tab="math"><svg><use href="#i-sum"/></svg>数学研究</button>
-    <button data-tab="compare"><svg><use href="#i-compare"/></svg>数据分析</button>
-    <button data-tab="history"><svg><use href="#i-time"/></svg>运行与稿件</button>
-    <button data-tab="paper"><svg><use href="#i-paper"/></svg>论文工作室</button>
-  </nav>
-  <a href="/" class="panel-link">工人面板<svg><use href="#i-external"/></svg></a>
+<div class="atmosphere" aria-hidden="true"><i></i><i></i><i></i></div>
+<a class="skip-link" href="#content" id="skip">跳到主内容</a>
+<div id="mobile-bar">
+  <button id="nav-open" aria-controls="sidebar" aria-expanded="false" aria-label="打开导航"><svg><use href="#i-menu"/></svg></button>
+  <button data-go="home" class="mobile-brand"><img src="/studio/mark.png" alt="">Research Orchestra</button>
+  <button id="mobile-search" aria-label="搜索功能"><svg><use href="#i-search"/></svg></button>
+</div>
+<div id="nav-shade" hidden></div>
+<aside id="sidebar" aria-label="研究工作台导航">
+ <div class="identity">
+  <button class="wordmark" data-go="home" title="回到概览">
+   <img src="/studio/mark.png" alt="" width="56" height="56">
+   <span><strong>研究工作台</strong><small>Research Orchestra</small></span>
+  </button>
+  <button id="nav-close" class="icon" aria-label="收起导航"><svg><use href="#i-close"/></svg></button>
  </div>
-</header>
-<main>
- <section id="design" aria-labelledby="design-heading">
+ <button id="command-open" aria-haspopup="dialog"><svg><use href="#i-search"/></svg>搜索功能与命令 <kbd id="key-hint">Ctrl K</kbd></button>
+ <nav aria-label="工作台功能">
+  <div class="nav-label">浏览</div>
+  <button data-tab="home" aria-current="page"><svg><use href="#i-home"/></svg>概览</button>
+  <button data-tab="history"><svg><use href="#i-time"/></svg>运行与稿件<span class="nav-count" id="study-count" hidden></span></button>
+  <div class="nav-label">研究工具</div>
+  <button data-tab="design"><svg><use href="#i-route"/></svg>研究设计</button>
+  <button data-tab="compare"><svg><use href="#i-chart"/></svg>数据分析</button>
+  <button data-tab="math"><svg><use href="#i-math"/></svg>数学研究</button>
+  <button data-tab="paper"><svg><use href="#i-paper"/></svg>论文工作室</button>
+ </nav>
+ <div class="nav-tools">
+  <div class="nav-label">工作台</div>
+  <a href="/" target="_blank" rel="noopener noreferrer" class="worker-link"><svg><use href="#i-menu"/></svg>工人面板<svg><use href="#i-external"/></svg></a>
+  <button id="about-open" aria-haspopup="dialog"><svg><use href="#i-info"/></svg>使用指南与关于</button>
+ </div>
+ <div class="side-bottom">
+   <span id="local-mode">连接本机中</span>
+   <button id="theme-toggle" aria-label="切换配色"><svg><use href="#i-moon"/></svg></button>
+ </div>
+</aside>
+<main id="content" tabindex="-1">
+ <section id="home" aria-labelledby="home-heading">
+   <div class="welcome">
+     <div class="welcome-copy">
+       <p class="kicker">Research Orchestra</p>
+       <h1 id="home-heading">研究与写作</h1>
+       <p class="intro">从一个研究问题出发，设计实验、复算数据、核对稿件。</p>
+       <div class="buttons">
+         <button class="primary" data-go="design"><svg><use href="#i-route"/></svg>设计研究</button>
+         <button id="open-paper">打开论文工作室<svg><use href="#i-arrow"/></svg></button>
+       </div>
+     </div>
+     <button id="hero-art" aria-label="查看手绘纸鹤与工作台指南" aria-haspopup="dialog">
+       <img src="/studio/glass-crane.png" width="1683" height="935" alt="蓝色玻璃折纸鹤与环绕它的三颗小球">
+     </button>
+   </div>
+   <form id="quick-form" aria-label="快速开题">
+     <label for="quick-goal"><svg><use href="#i-lab"/></svg>快速开题</label>
+     <input type="text" id="quick-goal" autocomplete="off" maxlength="8192" placeholder="输入研究问题，例如，哪种拟合方法能降低预测误差？" required>
+     <button id="quick-start" type="submit">预览方案 <svg><use href="#i-arrow"/></svg></button>
+   </form>
+   <div class="home-grid">
+     <section class="study-preview" aria-labelledby="example-heading">
+       <div class="preview-plot">
+         <div class="line">
+           <h2 id="example-heading">配对实验 <small>模拟数据</small></h2>
+           <div id="example-switch" aria-label="切换分析示例" role="group">
+             <button data-example="time" aria-pressed="true">任务耗时</button>
+             <button data-example="assay" aria-pressed="false">质控误差</button>
+           </div>
+         </div>
+         <div id="sample-plot" role="group" aria-label="示例配对数据"></div>
+         <div id="sample-legend"></div>
+       </div>
+       <div class="preview-caption">
+         <div aria-live="polite"><strong id="sample-result">正在复算样本…</strong><p id="sample-detail"></p></div>
+         <button id="inspect" disabled>查看分析 <svg><use href="#i-chevron"/></svg></button>
+       </div>
+     </section>
+     <section class="destinations" aria-label="常用工具">
+       <button data-go="compare"><span class="tile"><svg><use href="#i-chart"/></svg></span><span><strong>数据分析</strong><small>导入配对数据，逐个样本比较方案差异</small></span><svg><use href="#i-chevron"/></svg></button>
+       <button data-go="math"><span class="tile"><svg><use href="#i-math"/></svg></span><span><strong>数学研究</strong><small>整理引理与证明，独立复核推导过程</small></span><svg><use href="#i-chevron"/></svg></button>
+       <button data-go="paper"><span class="tile"><svg><use href="#i-paper"/></svg></span><span><strong>论文工作室</strong><small>对照实验记录核稿，导出 LaTeX 与证据</small></span><svg><use href="#i-chevron"/></svg></button>
+     </section>
+   </div>
+   <div class="inventory">
+     <button data-go="history"><strong id="total-studies">—</strong>本机研究</button>
+     <button data-go="design"><strong id="available-engines">—</strong>可用引擎</button>
+     <button data-go="math"><strong id="math-count">—</strong>数学模式</button>
+     <button id="browse-venues"><strong id="venue-count">—</strong>投稿模板</button>
+   </div>
+   <section class="home-shelf">
+     <div class="line"><h2 id="shelf-heading">从示例开始</h2><button class="quiet" data-go="history">运行记录 <svg><use href="#i-arrow"/></svg></button></div>
+     <div id="recent-list" hidden></div>
+     <div id="examples">
+       <button id="recipe-study"><svg><use href="#i-route"/></svg><span><strong>并行实验设计</strong><small>用 6 组模拟耗时预览任务依赖</small></span></button>
+       <button id="recipe-assay"><svg><use href="#i-lab"/></svg><span><strong>质控样本分析</strong><small>比较线性拟合与加权拟合</small></span></button>
+       <button id="recipe-paper" disabled><svg><use href="#i-book"/></svg><span><strong>论文核稿示例</strong><small>查看来源、轮次和独立复核计划</small></span></button>
+     </div>
+   </section>
+ </section>
+ <section id="design" aria-labelledby="design-heading" hidden>
   <div class="page-heading">
-    <div><h1 id="design-heading">研究工作台</h1><p>预览研究路线，分配实验与复核任务，再把结果带进论文工作室。</p></div>
-    <div class="buttons"><button class="quiet" id="reset">清空</button><button id="sample">载入配对实验示例</button><button id="open-paper"><svg><use href="#i-paper"/></svg>打开论文工作室</button></div>
+    <div><p class="kicker">Research Design</p><h1 id="design-heading">研究设计</h1><p>预览研究路线，分配实验与复核任务，再把结果带进论文工作室。</p></div>
+    <div class="buttons"><button class="quiet" id="reset">清空</button><button id="sample">载入配对实验示例</button><button data-go="paper"><svg><use href="#i-paper"/></svg>论文工作室</button></div>
   </div>
   <div class="design-layout">
    <div class="sheet">
@@ -99,7 +195,7 @@
  </section>
  <section id="math" hidden aria-labelledby="math-heading">
    <div class="page-heading">
-     <div><h1 id="math-heading">数学研究</h1><p>从一道题开始，整理引理、检查推导，把复核记录带回研究设计。</p></div>
+     <div><p class="kicker">Mathematics</p><h1 id="math-heading">数学研究</h1><p>从一道题开始，整理引理、检查推导，把复核记录带回研究设计。</p></div>
      <button id="math-new"><svg><use href="#i-plus"/></svg>新建课题</button>
    </div>
    <p id="math-notice" role="alert" class="error"></p>
@@ -172,7 +268,7 @@
  </section>
  <section id="compare" hidden aria-labelledby="compare-heading">
   <div class="page-heading">
-    <div><h1 id="compare-heading">配对数据分析</h1><p>同一组样本、同一个基线，比较最多三个方案。计算在本机完成。</p></div>
+    <div><p class="kicker">Paired Analysis</p><h1 id="compare-heading">配对数据分析</h1><p>同一组样本、同一个基线，比较最多三个方案。计算在本机完成。</p></div>
     <div class="buttons"><button id="sample-table">使用模拟数据</button><button id="import-table"><svg><use href="#i-up"/></svg>导入表格</button></div>
     <input type="file" id="table-file" accept=".csv,.tsv,.txt" hidden>
   </div>
@@ -206,7 +302,7 @@
  </section>
  <section id="history" hidden aria-labelledby="history-heading">
   <div class="page-heading">
-   <div><h1 id="history-heading">运行与稿件</h1><p>按提交和尝试次数追踪资料、实验与复核结果。</p></div>
+   <div><p class="kicker">Runs &amp; Manuscripts</p><h1 id="history-heading">运行与稿件</h1><p>按提交和尝试次数追踪资料、实验与复核结果。</p></div>
    <button id="refresh">刷新运行记录</button>
   </div>
   <div class="analysis-layout">
@@ -232,7 +328,7 @@
  </section>
  <section id="paper" hidden aria-labelledby="paper-heading">
   <div class="page-heading">
-    <div><h1 id="paper-heading" tabindex="-1">论文工作室</h1><p>对照实验记录编辑稿件，检查引用和数值，再导出 LaTeX 源码与证据。</p></div>
+    <div><p class="kicker">Paper Studio</p><h1 id="paper-heading" tabindex="-1">论文工作室</h1><p>对照实验记录编辑稿件，检查引用和数值，再导出 LaTeX 源码与证据。</p></div>
     <div class="buttons" id="paper-actions" hidden>
       <button id="paper-reset" class="quiet">更换资料</button>
       <button id="paper-save"><svg><use href="#i-down"/></svg>保存 Markdown</button>
@@ -346,6 +442,30 @@
  </section>
  <footer>Research Orchestra <span>资料和实验记录保存在本机。检索和派工会连接你选定的服务。</span></footer>
 </main>
+<dialog id="command-palette" aria-label="搜索功能与命令">
+  <div class="command-query"><svg><use href="#i-search"/></svg><input id="command-input" type="search" role="combobox" aria-expanded="true" aria-controls="command-results" aria-autocomplete="list" aria-label="搜索功能与命令" autocomplete="off" placeholder="搜索页面或命令" autofocus><button class="quiet" type="button" data-close aria-label="关闭搜索">Esc</button></div>
+  <div id="command-results" role="listbox" aria-label="可用命令"></div>
+  <small>↑ ↓ 选择　↵ 打开　Esc 关闭</small>
+</dialog>
+<dialog id="about" aria-labelledby="about-title">
+  <div class="line"><h2 id="about-title">Research Orchestra</h2><button class="icon" data-close aria-label="关闭"><svg><use href="#i-close"/></svg></button></div>
+  <div class="about-intro">
+   <img src="/studio/mark.png" alt="石墨和彩铅绘制的折纸鹤" width="146" height="146">
+   <div><strong>从实验数据到可追溯的稿件</strong><p>一张手稿折成纸鹤，轨道串起研究、实验与写作。工作台把任务调度与 PaperOrchestra Studio 连接起来。</p></div>
+  </div>
+  <ol>
+   <li>在「研究设计」里预览分工，或从「数据分析」导入自己的配对表格。</li>
+   <li>在「论文工作室」点编号定位对应的来源和实验轮次。编辑后按 ⌘ Enter 或 Ctrl Enter 重新检查。</li>
+   <li>核对结果后保存到 Studio，或导出含实验记录和 LaTeX 初稿的研究包。</li>
+  </ol>
+  <p class="hint">本机预览不会调用模型。联网检索会发送关键词，实际派工可能向服务商发送研究材料并产生费用。请勿分享带会话标识的工作台链接。</p>
+  <div class="buttons"><button id="theme-auto">外观跟随系统</button><button id="guide-demo" disabled class="primary">打开核稿示例</button></div>
+</dialog>
+<dialog id="venue-browser" aria-labelledby="venue-title">
+  <div class="line"><h2 id="venue-title">投稿模板</h2><button class="icon" data-close aria-label="关闭"><svg><use href="#i-close"/></svg></button></div>
+  <p class="hint">选择模板即可用模拟数据预览写作要求。不会启动模型。</p>
+  <div id="venue-list"></div>
+</dialog>
 <dialog id="references" aria-labelledby="source-heading">
  <div class="line"><h2 id="source-heading">检索资料</h2><button class="icon" aria-label="关闭" data-close><svg><use href="#i-close"/></svg></button></div>
  <form id="discover">

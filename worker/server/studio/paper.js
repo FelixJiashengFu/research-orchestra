@@ -1,6 +1,6 @@
 // This tab owns a snapshot. Nothing from study design, other reports or the
 // clipboard is included unless the user explicitly transfers it.
-const venues = {
+export const venues = {
   cvpr2025: "CVPR 2025",
   iclr2025: "ICLR 2025",
   icml2026: "ICML 2026",
@@ -106,7 +106,7 @@ function ledgerView(
     const claim = "[" + id + "] improvement=" + row.improvement + " " + unit;
     const add = button("插入数值", () => insert("\n" + claim + "\n"), "quiet");
     add.title = claim;
-    add.setAttribute("aria-label", "插入 " + id + " 的改善值");
+    add.setAttribute("aria-label", "插入数值 " + id + " 的改善值");
     tally.append(detail, add);
     block.append(head, stat, distribution, tally);
     return block;
@@ -465,7 +465,10 @@ export function bindPaper(helpers) {
         }
         const catalog = await api("paper-venues", {}, signal);
         if (signal.aborted) return;
-        const request = { ...input, venue: catalog.defaultVenue };
+        const request = {
+          ...input,
+          venue: input.venue ?? catalog.defaultVenue,
+        };
         const snapshot = await api("paper", request, signal);
         if (signal.aborted) return;
         venue.replaceChildren(
