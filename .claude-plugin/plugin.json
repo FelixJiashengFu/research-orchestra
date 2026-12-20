@@ -1,0 +1,20 @@
+{
+  "name": "research-orchestra",
+  "version": "0.1.0",
+  "description": "从配对数据、并行实验到可追踪的论文稿件，复算数值并按检查结果安排独立复核。",
+  "author": {
+    "name": "Jiasheng Fu",
+    "url": "https://github.com/FelixJiashengFu"
+  },
+  "homepage": "https://github.com/FelixJiashengFu/research-orchestra",
+  "repository": "https://github.com/FelixJiashengFu/research-orchestra",
+  "license": "Apache-2.0",
+  "keywords": [
+    "research",
+    "latex",
+    "multi-agent",
+    "reproducibility",
+    "mcp"
+  ],
+  "mcpServers": "./.claude-plugin/mcp.json"
+}

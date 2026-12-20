@@ -1,0 +1,43 @@
+name: Research Orchestra
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Check bridge and exercise the complete offline path
+        run: |
+          deno task check
+          deno task test
+          deno task paper table --input examples/assay.csv --metric MAE --unit mg/L --direction minimize --venue journal-acs-jctc-jpc-jcim --output study.zip
+          deno task verify --input study.zip
+          deno task write --input study.zip --output artifacts/fixture
+      - name: Check Studio and its bundled plugins
+        working-directory: studio
+        run: |
+          python3 -B plugins/scripts/sync_platforms.py --check
+          python3 -B -m unittest discover -s plugins/tests
+          node --test plugins/dsh/test/core.test.mjs
+      - name: Check scheduling, Git worktrees and host adapters
+        working-directory: worker
+        run: |
+          deno task check
+          deno task lint
+          deno task test
+          deno task study:demo

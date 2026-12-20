@@ -1,0 +1,22 @@
+{
+  "name": "research-orchestra",
+  "interface": {
+    "displayName": "Research Orchestra"
+  },
+  "plugins": [
+    {
+      "name": "research-orchestra",
+      "version": "0.1.0",
+      "description": "从配对数据、并行实验到可追踪的论文稿件，复算数值并按检查结果安排独立复核。",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

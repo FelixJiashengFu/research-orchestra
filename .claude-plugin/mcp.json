@@ -1,0 +1,27 @@
+{
+  "mcpServers": {
+    "orchestra": {
+      "command": "deno",
+      "args": [
+        "run",
+        "-A",
+        "--no-config",
+        "--quiet",
+        "${CLAUDE_PLUGIN_ROOT}/worker/server/main.ts"
+      ]
+    },
+    "orchestra_papers": {
+      "command": "python3",
+      "args": [
+        "-B",
+        "${CLAUDE_PLUGIN_ROOT}/studio/plugins/shared/mcp_server/paper_orchestra_mcp.py"
+      ]
+    },
+    "orchestra_desktop": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/studio/plugins/codex/mcp/server.mjs"
+      ]
+    }
+  }
+}
