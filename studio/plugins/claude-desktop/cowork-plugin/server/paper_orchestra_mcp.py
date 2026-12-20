@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import argparse
 import base64
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 import html as html_lib
 import importlib.util
@@ -940,7 +940,9 @@ def _complete_managed_job(db_path: str, meta: Dict[str, Any], result: Dict[str, 
     if not meta.get("run_id"):
         return
     status = "cancelled" if result["status"] == "stopped" else result["status"]
-    with sqlite3.connect(db_path, timeout=5.0) as conn:
+    # Finish the transaction before releasing the handle, including stale
+    # attempts that return early and failures that need a rollback.
+    with closing(sqlite3.connect(db_path, timeout=5.0)) as conn, conn:
         attempt = (meta["run_id"], meta["job_id"])
         if conn.execute("SELECT 1 FROM mcp_run_attempts WHERE run_id = ? AND job_id = ?", attempt).fetchone() is None:
             return

@@ -2,6 +2,7 @@
 
 import json
 import os
+import sqlite3
 from pathlib import Path
 import subprocess
 import sys
@@ -42,6 +43,22 @@ class JobLifecycleTest(unittest.TestCase):
     def read_run(self, run_id):
         with self.ctx.connect() as conn:
             return dict(conn.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone())
+
+    def test_completion_closes_database_on_stale_attempt_and_exception(self):
+        for stale in (True, False):
+            with self.subTest(stale=stale):
+                connection = sqlite3.connect(str(self.ctx.db_path) if stale else ":memory:")
+                with mock.patch.object(self.mod.sqlite3, "connect", return_value=connection):
+                    def complete():
+                        self.mod._complete_managed_job(str(self.ctx.db_path),
+                                                       {"run_id": "old", "job_id": "old"}, {"status": "failed"})
+                    if stale:
+                        complete()
+                    else:
+                        with self.assertRaises(sqlite3.OperationalError):
+                            complete()
+                with self.assertRaises(sqlite3.ProgrammingError):
+                    connection.execute("SELECT 1")
 
     def test_exit_is_persisted_and_retry_keeps_options(self):
         self.cli.write_text("raise SystemExit(7)\n", encoding="utf-8")
