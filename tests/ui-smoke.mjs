@@ -1,6 +1,7 @@
 // Optional. Install Playwright with Chromium separately, then run with Node 24:
 // NODE_PATH="$(npm root -g)" node tests/ui-smoke.mjs
 // Local node_modules also works without NODE_PATH. No provider login required.
+import { exerciseEvidence, exerciseHistory, exercisePanel } from "./workbench-scenarios.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
@@ -11,7 +12,9 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
-const { chromium } = createRequire(import.meta.url)("playwright");
+const require = createRequire(import.meta.url);
+const { chromium } = require("playwright");
+const checkAccessibility = process.env.RO_A11Y === "1";
 const cwd = fileURLToPath(new URL("../", import.meta.url));
 const desktop = { width: 1440, height: 980 };
 const phone = { width: 375, height: 812 };
@@ -46,27 +49,54 @@ async function checkLayout(page, id) {
     await page.setViewportSize(size);
     const overflow = await page.evaluate(async () => {
       await document.fonts.ready;
-      const images = [...document.images].filter((image) =>
-        image.getClientRects().length
-      );
+      const images = [...document.images].filter((image) => image.getClientRects().length);
       await Promise.all(images.map((image) => image.decode()));
-      await new Promise((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(resolve))
-      );
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       return document.documentElement.scrollWidth - innerWidth;
     });
+    if (overflow > 0) {
+      const outside = await page.evaluate(() =>
+        Array.from(document.querySelectorAll("*"))
+          .filter((el) => el.getBoundingClientRect().right > innerWidth)
+          .slice(0, 10)
+          .map((el) => el.tagName + "#" + el.id + "." + el.classList[0])
+      );
+      console.warn("Elements outside viewport", outside);
+    }
     assert(
       overflow <= 0,
       `${id} overflows by ${overflow}px at ${size.width}px`,
     );
   }
   await page.setViewportSize(desktop);
+  if (checkAccessibility) {
+    const violations = await page.evaluate(async () => {
+      const result = await globalThis.axe.run(document, {
+        runOnly: {
+          type: "tag",
+          values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"],
+        },
+      });
+      return result.violations.map((item) => ({
+        rule: item.id,
+        elements: item.nodes.slice(0, 4).map((n) => n.target),
+      }));
+    });
+    assert.deepEqual(
+      violations,
+      [],
+      "Accessibility checks for " + id + " · " + JSON.stringify(violations),
+    );
+  }
 }
 
 async function checkWorkbench(page, url, dir, env) {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  const rejected = new Set();
+  const expectRejection = (op) => rejected.add("/studio/api/" + op);
   page.on("response", (r) => {
+    if (r.status() === 400 && rejected.delete(new URL(r.url()).pathname)) return;
     if (!r.ok()) errors.push(`${r.status()} ${new URL(r.url()).pathname}`);
   });
   // Only allow the local read/preview endpoints exercised here. A regression
@@ -78,6 +108,7 @@ async function checkWorkbench(page, url, dir, env) {
     "paper",
     "paper-venues",
     "paper-bundle",
+    "paper-reopen",
   ]);
   await page.route("**/*", (route) => {
     const req = route.request();
@@ -150,9 +181,7 @@ async function checkWorkbench(page, url, dir, env) {
   await checkLayout(page, "design");
   for (const key of ["lead", "reviewer"]) {
     assert.deepEqual(
-      await page.locator("#" + key + " option").evaluateAll((els) =>
-        els.map((e) => e.value)
-      ),
+      await page.locator("#" + key + " option").evaluateAll((els) => els.map((e) => e.value)),
       ["codex"],
     );
     assert.equal(await page.inputValue("#" + key), "codex");
@@ -209,6 +238,10 @@ async function checkWorkbench(page, url, dir, env) {
     pin,
   ], { cwd, env, encoding: "utf8", timeout: 20_000 });
   assert.equal(JSON.parse(verified).valid, true);
+  await exerciseEvidence(page, { zip, pin, expectRejection, checkLayout });
+  await exerciseHistory(page, checkLayout);
+  await exercisePanel(page, url, checkLayout);
+  assert.deepEqual([...rejected], []);
   assert.deepEqual(errors, []);
 }
 
@@ -234,7 +267,7 @@ async function main() {
     "run",
     "--no-config",
     "-A",
-    "worker/server/main.ts",
+    "bridge/orchestra.ts",
     "--studio",
   ], { cwd, env, stdio: ["ignore", "pipe", "inherit"] });
   let browser;
@@ -242,15 +275,19 @@ async function main() {
     await once(server, "spawn");
     const url = await address(server);
     browser = await chromium.launch();
-    const page = await browser.newPage({
+    const context = await browser.newContext({
       viewport: desktop,
       colorScheme: "light",
       reducedMotion: "reduce",
       serviceWorkers: "block",
     });
+    if (checkAccessibility) {
+      await context.addInitScript({ path: require.resolve("axe-core/axe.min.js") });
+    }
+    const page = await context.newPage();
     await checkWorkbench(page, url, dir, env);
     console.log(
-      "Passed navigation, palette, theme, quick start, responsive layout, audit and verified ZIP.",
+      "Passed bilingual navigation, layout, evidence, audit, corrections, verified ZIP reopen, filtered exports, run history and worker controls.",
     );
   } finally {
     await browser?.close().catch(() => {});

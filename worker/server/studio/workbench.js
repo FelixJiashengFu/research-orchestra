@@ -1,6 +1,8 @@
 // Local navigation only. Never put the session fragment or research inputs
 // into links, browser history, command search, or theme preferences.
-import { venues } from "./paper.js";
+import { onLanguageChange, t, toggleLanguage, ui } from "./i18n.js";
+import { english } from "./strings.js";
+import { venueName, venues } from "./paper.js";
 const $ = (id) => document.getElementById(id);
 const pages = [...document.querySelectorAll("nav button[data-tab]")];
 const themeKey = "research-orchestra-appearance";
@@ -16,13 +18,15 @@ function appearance() {
     const dark = theme === "dark" || (theme !== "light" && systemDark.matches);
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     const control = $("theme-toggle");
-    control.title = dark ? "切换浅色模式" : "切换深色模式";
+    control.title = dark ? t("切换浅色模式", "Use light mode") : t("切换深色模式", "Use dark mode");
     control.setAttribute("aria-label", control.title);
     control.querySelector("use").setAttribute(
       "href",
       dark ? "#i-sun" : "#i-moon",
     );
-    $("theme-auto").textContent = theme ? "恢复跟随系统" : "已跟随系统";
+    $("theme-auto").textContent = theme
+      ? t("恢复跟随系统", "Use system theme")
+      : t("已跟随系统", "Using system theme");
     $("theme-auto").disabled = !theme;
   }
   function choose(value) {
@@ -39,6 +43,7 @@ function appearance() {
     );
   $("theme-auto").onclick = () => choose(null);
   systemDark.addEventListener("change", apply);
+  onLanguageChange(apply);
   apply();
 }
 appearance();
@@ -71,33 +76,54 @@ function navigation(go) {
 }
 function commands(go, text, icon) {
   const modal = $("command-palette"), input = $("command-input");
-  const items = pages.map((page) => [
-    page.textContent.trim(),
-    page.dataset.tab,
-    page.querySelector("use").getAttribute("href").slice(3),
-    () => go(page.dataset.tab),
-  ]);
-  items.push(
-    ["快速开题", "question", "lab", () => {
-      go("home");
-      $("quick-goal").focus();
-    }],
-    ["检索文献与资料", "search DOI", "search", () => {
-      go("design");
-      $("search").click();
-    }],
-    ["添加已有引用", "citation", "file", () => {
-      go("design");
-      $("manual").click();
-    }],
-    ["导入配对表格", "CSV TSV", "data", () => {
-      go("compare");
-      $("import-table").click();
-    }],
-    ["浏览投稿模板", "LaTeX", "book", () => $("browse-venues").click()],
-    ["切换深浅色", "theme", "moon", () => $("theme-toggle").click()],
-    ["使用指南与关于", "about", "info", () => $("about-open").click()],
-  );
+  const pageTitles = {
+    home: "概览",
+    design: "研究设计",
+    compare: "数据分析",
+    history: "运行与稿件",
+    math: "数学研究",
+    paper: "论文工作室",
+  };
+  function actions() {
+    const items = pages.map((page) => [
+      pageTitles[page.dataset.tab],
+      page.dataset.tab,
+      page.querySelector("use").getAttribute("href").slice(3),
+      () => go(page.dataset.tab),
+    ]);
+    items.push(
+      ["快速开题", "question", "lab", () => {
+        go("home");
+        $("quick-goal").focus();
+      }],
+      ["检索文献与资料", "search DOI", "search", () => {
+        go("design");
+        $("search").click();
+      }],
+      ["添加已有引用", "citation", "file", () => {
+        go("design");
+        $("manual").click();
+      }],
+      ["导入配对表格", "CSV TSV", "data", () => {
+        go("compare");
+        $("import-table").click();
+      }],
+      ["浏览投稿模板", "LaTeX", "book", () => $("browse-venues").click()],
+      ["切换深浅色", "theme", "moon", () => $("theme-toggle").click()],
+      ["使用指南与关于", "about", "info", () => $("about-open").click()],
+      [
+        t("切换到 English", "切换到中文 · Chinese"),
+        "language 语言 English 中文",
+        "orbit",
+        toggleLanguage,
+      ],
+      ["打开研究包 ZIP", "open archive study zip", "up", () => {
+        go("paper");
+        if (!$("paper-reopen").disabled) $("paper-reopen").click();
+      }],
+    );
+    return items;
+  }
   let focusIndex = 0;
   const list = $("command-results");
   function highlight(index) {
@@ -107,23 +133,21 @@ function commands(go, text, icon) {
       return;
     }
     focusIndex = (index + rows.length) % rows.length;
-    rows.forEach((el, i) =>
-      el.setAttribute("aria-selected", String(i === focusIndex))
-    );
+    rows.forEach((el, i) => el.setAttribute("aria-selected", String(i === focusIndex)));
     input.setAttribute("aria-activedescendant", rows[focusIndex].id);
     rows[focusIndex].scrollIntoView({ block: "nearest" });
   }
   function render() {
     const term = input.value.trim().toLowerCase();
-    const matches = items.filter(([title, key]) =>
-      (title + " " + key).toLowerCase().includes(term)
+    const matches = actions().filter(([title, key]) =>
+      ((english[title] ?? "") + " " + title + " " + key).toLowerCase().includes(term)
     );
     list.replaceChildren(...matches.map(([title, , symbol, action], i) => {
       const row = text("button", "");
       row.id = "jump-" + i;
       row.setAttribute("role", "option");
       row.tabIndex = -1;
-      row.append(icon(symbol), text("span", title), icon("arrow"));
+      row.append(icon(symbol), text("span", ui(title)), icon("arrow"));
       row.onclick = () => {
         modal.close();
         action();
@@ -131,10 +155,19 @@ function commands(go, text, icon) {
       return row;
     }));
     if (!matches.length) {
-      list.append(text("p", "没有匹配的命令，请尝试“数据”或“论文”。", "hint"));
+      list.append(
+        text(
+          "p",
+          t("没有匹配的命令，请尝试“数据”或“论文”。", "No matching commands. Try data or paper."),
+          "hint",
+        ),
+      );
     }
     highlight(0);
   }
+  onLanguageChange(() => {
+    if (modal.open) render();
+  });
   const open = () => {
     if (document.querySelector("dialog[open]")) return;
     drawer(false, narrow.matches);
@@ -174,15 +207,16 @@ function commands(go, text, icon) {
 function drawExample(result, svg, text) {
   const { summary, evidence } = result;
   const seconds = summary.unit === "ms";
-  const unit = seconds ? "秒" : summary.unit;
+  const unit = seconds ? t("秒", "s") : summary.unit;
   const scale = seconds ? 1000 : 1;
   const values = [
     evidence.rounds[0].observations.map((row) => row.baseline / scale),
-    ...evidence.rounds.map((round) =>
-      round.observations.map((row) => row.candidate / scale)
-    ),
+    ...evidence.rounds.map((round) => round.observations.map((row) => row.candidate / scale)),
   ];
-  const names = ["基线", ...summary.rounds.map((r) => r.method)];
+  const names = [
+    t("基线", "Baseline"),
+    ...summary.rounds.map((r, i) => t(r.method, seconds ? "Team" : ["Linear", "Weighted"][i])),
+  ];
   const plot = $("sample-plot");
   const width = Math.max(215, plot.clientWidth);
   const height = 154, bottom = height - 24;
@@ -193,7 +227,10 @@ function drawExample(result, svg, text) {
   const graphic = svg("svg", {
     viewBox: "0 0 " + width + " " + height,
     role: "img",
-    "aria-label": summary.metric + "对比，单位为" + unit,
+    "aria-label": t(
+      summary.metric + "对比，单位为" + unit,
+      (seconds ? "Task time" : "QC error") + " in " + unit,
+    ),
   });
   function label(value, x, y, anchor = "middle") {
     const tag = svg("text", { x, y, "text-anchor": anchor });
@@ -236,9 +273,7 @@ function drawExample(result, svg, text) {
       }),
     );
     group.append(svg("path", { d: path, class: "trace" }));
-    row.forEach((v, k) =>
-      group.append(svg("circle", { cx: x(k), cy: y(v), r: 4 }))
-    );
+    row.forEach((v, k) => group.append(svg("circle", { cx: x(k), cy: y(v), r: 4 })));
     graphic.append(group);
   });
   evidence.rounds[0].observations.forEach(({ caseId }, k) => {
@@ -262,14 +297,21 @@ function drawExample(result, svg, text) {
   plot.replaceChildren(graphic);
   $("sample-legend").replaceChildren(
     ...names.map((name, i) => text("span", name, "series-" + i)),
-    text("small", "单位 · " + unit),
+    text("small", t("单位 · ", "Unit · ") + unit),
   );
   const row = summary.rounds.at(-1);
   $("sample-result").textContent = seconds
-    ? "协作组平均用时减少 " + row.improvement / scale + " 秒"
-    : "加权拟合平均误差降低 " + row.improvement.toFixed(3) + " mg/L";
-  $("sample-detail").textContent = row.pairs + " 组配对样本中，" + row.wins +
-    " 组改善，" + row.losses + " 组变差。";
+    ? t(
+      "协作组平均用时减少 " + row.improvement / scale + " 秒",
+      "The team saved " + row.improvement / scale + " s on average",
+    )
+    : t("加权拟合平均误差降低 ", "Weighted fit reduced mean error by ") +
+      row.improvement.toFixed(3) + " mg/L";
+  $("sample-detail").textContent = t(
+    row.pairs + " 组配对样本中，" + row.wins +
+      " 组改善，" + row.losses + " 组变差。",
+    row.pairs + " pairs · " + row.wins + " improved · " + row.losses + " worse",
+  );
 }
 
 export function bindWorkbench(
@@ -289,9 +331,11 @@ export function bindWorkbench(
   },
 ) {
   const compact = matchMedia("(max-width: 610px)");
-  const fullHint = $("quick-goal").placeholder;
+  const fullHint = "输入研究问题，例如，哪种拟合方法能降低预测误差？";
   function hint() {
-    $("quick-goal").placeholder = compact.matches ? "输入研究问题" : fullHint;
+    $("quick-goal").placeholder = compact.matches
+      ? t("输入研究问题", "Your question")
+      : ui(fullHint);
   }
   compact.addEventListener("change", hint);
   hint();
@@ -320,20 +364,20 @@ export function bindWorkbench(
   async function sample(id) {
     if (id === "time") {
       return {
-        csv: csvSample,
-        metric: "任务耗时",
+        csv: csvSample(),
+        metric: ui("任务耗时"),
         unit: "ms",
         direction: "minimize",
       };
     }
     if (!assay) {
       const response = await fetch("/studio/assay.csv");
-      if (!response.ok) throw new Error("未能加载质控示例。");
+      if (!response.ok) throw new Error(t("未能加载质控示例。", "Could not load the QC dataset."));
       assay = await response.text();
     }
     return {
-      csv: assay,
-      metric: "绝对误差",
+      csv: t(assay, assay.replace("线性拟合,加权拟合", "Linear fit,Weighted fit")),
+      metric: t("绝对误差", "Absolute error"),
       unit: "mg/L",
       direction: "minimize",
     };
@@ -358,7 +402,7 @@ export function bindWorkbench(
     } catch (e) {
       if (capture !== version) return;
       $("sample-plot").replaceChildren(text("p", e.message, "error"));
-      $("sample-result").textContent = "未能复算，请重试";
+      $("sample-result").textContent = t("未能复算，请重试", "Recalculation failed. Try again.");
       $("sample-detail").textContent = "";
       $("sample-legend").replaceChildren();
     } finally {
@@ -368,8 +412,7 @@ export function bindWorkbench(
   for (const btn of document.querySelectorAll("[data-example]")) {
     btn.onclick = () => switchExample(btn.dataset.example);
   }
-  $("inspect").onclick = () =>
-    loadTable(selection, result.summary.rounds.length - 1);
+  $("inspect").onclick = () => loadTable(selection, result.summary.rounds.length - 1);
   $("recipe-assay").onclick = async () => {
     try {
       loadTable(await sample("assay"));
@@ -381,60 +424,108 @@ export function bindWorkbench(
     if (result && $("sample-plot").clientWidth) drawExample(result, svg, text);
   }).observe($("sample-plot"));
   switchExample("time");
-  $("math-count").textContent =
-    document.querySelectorAll('[name="math-mode"]').length;
+  $("math-count").textContent = document.querySelectorAll('[name="math-mode"]').length;
   $("venue-count").textContent = Object.keys(venues).length;
-  $("browse-venues").onclick = () => $("venue-browser").showModal();
-  $("venue-list").replaceChildren(
-    ...Object.entries(venues).map(([id, title]) =>
-      button(title, () => {
-        $("venue-browser").close();
-        openPaper(id);
-      })
-    ),
-  );
+  let latest;
+  $("browse-venues").onclick = () => {
+    $("venue-filter").value = "";
+    listVenues();
+    $("venue-browser").showModal();
+    $("venue-filter").focus();
+  };
+  function listVenues() {
+    const term = $("venue-filter").value.trim().toLowerCase();
+    const ids = Object.keys(venues).filter((id) =>
+      [id, venues[id], venueName(id)].join(" ").toLowerCase().includes(term)
+    );
+    $("venue-list").replaceChildren(
+      ...ids.map((id) => {
+        const pick = button(venueName(id), () => {
+          $("venue-browser").close();
+          openPaper(id);
+        });
+        pick.disabled = !latest?.launch;
+        return pick;
+      }),
+    );
+    $("venue-matches").textContent = ids.length
+      ? ids.length + " / " + Object.keys(venues).length
+      : t(
+        "没有匹配的模板，请尝试 ACS、PCCP 或 MCM。",
+        "No matching templates. Try ACS, PCCP or MCM.",
+      );
+  }
+  $("venue-filter").oninput = listVenues;
+  $("venue-filter").onkeydown = (event) => {
+    if (!event.isComposing && event.key === "Enter") {
+      $("venue-list").querySelector("button:enabled")?.click();
+    }
+  };
+  listVenues();
+  onLanguageChange(() => {
+    hint();
+    listVenues();
+    if (latest) update(latest);
+    const example = document.querySelector('[data-example][aria-pressed="true"]');
+    if (example) switchExample(example.dataset.example);
+  });
   function update(info) {
+    latest = info;
     const auth = info.subscription;
     $("login-label").textContent = !info.launch
-      ? "仅预览"
+      ? t("仅预览", "Preview only")
       : auth?.loggedIn
-      ? "Codex 已登录"
-      : "未登录 · 点击检查";
+      ? t("Codex 已登录", "Codex signed in")
+      : t("未登录 · 点击检查", "Sign-in needed · Check");
     $("subscription-check").classList.toggle("linked", !!auth?.loggedIn);
-    $("subscription-check").title = auth?.message ?? "请使用专用工作台链接";
-    $("local-mode").textContent = info.launch ? "本机运行" : "仅本机预览";
+    $("subscription-check").title = t(
+      auth?.message ?? "请使用专用工作台链接",
+      auth?.loggedIn ? "Check ChatGPT sign-in" : "Check your local Codex sign-in",
+    );
+    $("local-mode").textContent = info.launch ? t("本机运行", "Local") : t("仅本机预览", "Preview");
     $("local-mode").classList.add("connected");
-    $("total-studies").textContent = info.studies.length === 40
-      ? "40+"
-      : info.studies.length;
-    $("available-engines").textContent =
-      info.engines.filter((e) => e.available).length;
+    $("total-studies").textContent = info.studies.length === 40 ? "40+" : info.studies.length;
+    const engines = info.engines.filter((e) => e.available).length;
+    $("available-engines").textContent = engines;
+    $("engine-label").textContent = t(
+      "已检测引擎",
+      engines === 1 ? "Engine detected" : "Engines detected",
+    );
     $("study-count").hidden = !info.studies.length;
     $("study-count").textContent = $("total-studies").textContent;
     $("recent-list").hidden = !info.studies.length;
     $("shelf-heading").textContent = info.studies.length
-      ? "最近研究"
-      : "从示例开始";
+      ? t("最近研究", "Recent studies")
+      : ui("从示例开始");
     $("recent-list").replaceChildren(
       ...info.studies.slice(0, 3).map((study) => {
         const item = button("", () => run(study.id));
         item.append(
           icon("file"),
-          text("strong", study.rounds ? study.rounds + " 轮实验" : "开题报告"),
-          text("span", study.id),
-          text("small", study.ready ? "可导出" : "查看进度"),
+          text(
+            "strong",
+            study.rounds
+              ? study.rounds + t(" 轮实验", study.rounds === 1 ? " round" : " rounds")
+              : ui("开题报告"),
+          ),
+          text("span", study.id + " · " + study.completed + "/" + study.total),
+          text(
+            "small",
+            study.ready ? t("可导出", "Ready") : study.active ? ui("执行中") : ui("需要检查"),
+          ),
           icon("chevron"),
         );
         return item;
       }),
     );
     $("recipe-paper").disabled = $("guide-demo").disabled = !info.launch;
-    $("venue-list").querySelectorAll("button").forEach((el) =>
-      el.disabled = !info.launch
-    );
+    $("venue-list").querySelectorAll("button").forEach((el) => el.disabled = !info.launch);
     $("venue-browser").querySelector(".hint").textContent = info.launch
-      ? "选择模板即可用模拟数据预览写作要求。不会启动模型。"
-      : "使用专用工作台链接可以导入模拟数据、选择模板预览。";
+      ? ui("选择模板即可用模拟数据预览写作要求。不会启动模型。")
+      : t(
+        "使用专用工作台链接可以导入模拟数据、选择模板预览。",
+        "Use the private workbench link to preview a template with simulated data.",
+      );
   }
   return { update, closeNav: () => drawer(false) };
 }

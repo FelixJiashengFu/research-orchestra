@@ -1,3 +1,4 @@
+import { label, usePanelLocale } from './locale'
 import { useEffect, useRef, useState } from 'react'
 
 import {
@@ -49,6 +50,7 @@ function dispatchDialogState(open: boolean) {
 }
 
 export function GlassSettingsDialog() {
+  usePanelLocale()
   const [controller] = useState(() => createDialogController())
   const [editor, setEditor] = useState<EditorPayload | null>(null)
   const [model, setModel] = useState('')
@@ -89,7 +91,7 @@ export function GlassSettingsDialog() {
             const chosenModel = modelRef.current.trim()
             const chosenEffort = effortRef.current
             if (!chosenModel || !chosenEffort) {
-              setError('请输入模型，并选择有效的推理档位。')
+              setError(label('请输入模型，并选择有效的推理档位。', 'Enter a model and select a valid reasoning effort.'))
               continue
             }
             setSaving(true)
@@ -107,7 +109,7 @@ export function GlassSettingsDialog() {
               })
               const body = (await reply.json().catch(() => ({}))) as { error?: string }
               if (!reply.ok) {
-                setError(body.error || '保存失败，请重试。')
+                setError(label(body.error || '保存失败，请重试。', 'Could not save. Check your model, effort and sandbox options.'))
                 setSaving(false)
                 continue
               }
@@ -115,7 +117,7 @@ export function GlassSettingsDialog() {
               document.dispatchEvent(new CustomEvent('worker-panel-refresh'))
               break
             } catch {
-              setError('无法保存，请检查面板连接后重试。')
+              setError(label('无法保存，请检查面板连接后重试。', 'Cannot save. Check the connection and try again.'))
               setSaving(false)
               continue
             }
@@ -135,15 +137,15 @@ export function GlassSettingsDialog() {
       <GlassDialogContent>
         {editor ? (
           <>
-            <GlassDialogTitle>{editor.title}</GlassDialogTitle>
-            <GlassDialogDescription>设置在工人下一次启动或重试时生效。</GlassDialogDescription>
+            <GlassDialogTitle>{editor.taskId} · {label('更换模型和档位', 'Model & effort')}</GlassDialogTitle>
+            <GlassDialogDescription>{label('设置在工人下一次启动或重试时生效。', 'Changes take effect on the next start or retry.')}</GlassDialogDescription>
             <form
               onSubmit={(event) => {
                 event.preventDefault()
               }}
             >
               <div className="lg-dialog-field">
-                <label htmlFor="glass-settings-model">模型</label>
+                <label htmlFor="glass-settings-model">{label('模型', 'Model')}</label>
                 <input
                   id="glass-settings-model"
                   className="lg-dialog-input"
@@ -163,7 +165,7 @@ export function GlassSettingsDialog() {
                 </datalist>
               </div>
               <div className="lg-dialog-field">
-                <label htmlFor="glass-settings-effort">推理档位</label>
+                <label htmlFor="glass-settings-effort">{label('推理档位', 'Reasoning effort')}</label>
                 <select
                   id="glass-settings-effort"
                   className="lg-dialog-input"
@@ -182,7 +184,7 @@ export function GlassSettingsDialog() {
                 </select>
               </div>
               <div className="lg-dialog-field">
-                <label htmlFor="glass-settings-sandbox">沙箱</label>
+                <label htmlFor="glass-settings-sandbox">{label('沙箱', 'Sandbox')}</label>
                 <select
                   id="glass-settings-sandbox"
                   className="lg-dialog-input"
@@ -194,7 +196,7 @@ export function GlassSettingsDialog() {
                 >
                   {SANDBOX_OPTIONS.map((option) => (
                     <option key={option.value} value={option.value}>
-                      {option.label}
+                      {label(option.label, option.value === 'default' ? 'Default (approval setting)' : option.value === 'on' ? 'On' : 'Off')}
                     </option>
                   ))}
                 </select>
@@ -205,9 +207,9 @@ export function GlassSettingsDialog() {
                 </p>
               ) : null}
               <GlassDialogFooter>
-                <GlassDialogClose disabled={saving}>取消</GlassDialogClose>
+                <GlassDialogClose disabled={saving}>{label('取消', 'Cancel')}</GlassDialogClose>
                 <GlassDialogClose variant="solid" value="save" disabled={saving}>
-                  {saving ? '保存中…' : '保存设置'}
+                  {saving ? label('保存中…', 'Saving…') : label('保存设置', 'Save settings')}
                 </GlassDialogClose>
               </GlassDialogFooter>
             </form>

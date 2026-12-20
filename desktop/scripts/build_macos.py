@@ -131,7 +131,7 @@ def shell(app, staging):
 def copy_sources(dest):
     # Explicit Git allowlist. Never copy local model configuration or research data.
     wanted = ["LICENSE", "NOTICE", "worker/LICENSE", "worker/icon.svg", "worker/server",
-              "worker/examples/research-evidence.json", "examples/assay.csv", "bridge/paper.py",
+              "worker/examples/research-evidence.json", "examples/assay.csv", "bridge/paper.py", "bridge/research_zip.py",
               "studio/LICENSE", "studio/THIRD_PARTY_NOTICES.md", "studio/plugins/shared/mcp_server",
               "studio/paper-orchestra/LICENSE", "studio/paper-orchestra/THIRD_PARTY_NOTICES.md",
               "studio/paper-orchestra/templates", "studio/paper-orchestra/utils"]
@@ -143,7 +143,7 @@ def copy_sources(dest):
         target = dest / entry
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, target)
-    for item in ["worker/server/main.ts", "worker/server/subscription.ts", "bridge/paper.py"]:
+    for item in ["worker/server/main.ts", "worker/server/subscription.ts", "bridge/paper.py", "bridge/research_zip.py"]:
         if not (dest / item).is_file():
             raise RuntimeError("Add all required source files to the Git index before packaging: " + item)
 

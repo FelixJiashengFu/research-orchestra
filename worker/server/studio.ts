@@ -1,23 +1,21 @@
 // A loopback interface for structured study inputs. It never accepts a repo
 // path, CLI arguments, model flags, worker prompts or verification commands.
 import { draftWithCodex } from "./codex-draft.ts";
-import {
-  chatGPTOnly,
-  requireChatGPT,
-  subscriptionStatus,
-} from "./subscription.ts";
+import { chatGPTOnly, requireChatGPT, subscriptionStatus } from "./subscription.ts";
 import { core } from "./core.ts";
 import { math } from "./mathematics.ts";
 import { presentEngines, workerDepth } from "./engines.ts";
 import * as H from "./harness.ts";
 import { readJson } from "./http.ts";
 import {
+  editorPreview,
   packagePaper,
-  paperPreview,
   paperVenues,
   prepareReview,
+  reopenPaper,
   saveProject,
 } from "./paper.ts";
+import { join } from "./util.ts";
 import { analyzeTable } from "./measurements.ts";
 import { object, type Row } from "./rpc.ts";
 import { findSources } from "./sources.ts";
@@ -31,19 +29,23 @@ const headers = {
   "cache-control": "no-store",
   "x-content-type-options": "nosniff",
 };
-const json = (value: unknown, status = 200) =>
-  Response.json(value, { status, headers });
-const error = (message: string, status: number) =>
-  json({ error: message }, status);
+const json = (value: unknown, status = 200) => Response.json(value, { status, headers });
+const error = (message: string, status: number) => json({ error: message }, status);
 const assets = new Map([
   ["/studio", ["./studio/index.html", "text/html"]],
   ["/studio/app.js", ["./studio/app.js", "text/javascript"]],
   ["/studio/paper.js", ["./studio/paper.js", "text/javascript"]],
+  ["/studio/cases.js", ["./studio/cases.js", "text/javascript"]],
+  ["/studio/reader.js", ["./studio/reader.js", "text/javascript"]],
+  ["/studio/evidence.css", ["./studio/evidence.css", "text/css"]],
+  ["/studio/i18n.js", ["./studio/i18n.js", "text/javascript"]],
+  ["/studio/strings.js", ["./studio/strings.js", "text/javascript"]],
   ["/studio/math.js", ["./studio/math.js", "text/javascript"]],
   ["/studio/studio.css", ["./studio/studio.css", "text/css"]],
   ["/studio/mark.png", ["./studio/assets/mark.png", "image/png"]],
   ["/studio/glass-crane.png", ["./studio/assets/glass-crane.png", "image/png"]],
   ["/studio/workbench.css", ["./studio/workbench.css", "text/css"]],
+  ["/studio/workflow.js", ["./studio/workflow.js", "text/javascript"]],
   ["/studio/workbench.js", ["./studio/workbench.js", "text/javascript"]],
   ["/studio/assay.csv", ["../../examples/assay.csv", "text/csv"]],
   ["/studio/icon.svg", ["../icon.svg", "image/svg+xml"]],
@@ -133,8 +135,9 @@ function authorize(batch: H.DispatchInput) {
   }
   if (tickets.size >= 32) tickets.delete(tickets.keys().next().value!);
   const id = crypto.randomUUID();
-  tickets.set(id, { batch, expires: Date.now() + 15 * 60_000 });
-  return id;
+  const expiresAt = Date.now() + 15 * 60_000;
+  tickets.set(id, { batch, expires: expiresAt });
+  return { ticket: id, expiresAt };
 }
 
 async function action(
@@ -157,7 +160,7 @@ async function action(
   ) {
     if (!privileged) return error("请使用专用工作台链接。", 403);
     if (name === "paper-venues") return json(paperVenues());
-    if (name === "paper") return json(await paperPreview(a));
+    if (name === "paper") return json(await editorPreview(a));
     if (a.confirm !== true) return error("请先确认本次操作。", 403);
     if (name === "paper-draft") return json(await draftWithCodex(a));
     if (name === "paper-project") return json(await saveProject(a));
@@ -165,7 +168,7 @@ async function action(
       const secret = launchSecret;
       const review = await prepareReview(a);
       if (!fresh(secret)) return error("请重新打开工作台。", 403);
-      return json({ ...review, ticket: authorize(review.batch) });
+      return json({ ...review, ...authorize(review.batch) });
     }
     const zip = await packagePaper(a);
     return new Response(new Uint8Array(zip), {
@@ -191,9 +194,7 @@ async function action(
     ) => ({ id, label, available }));
     return json({
       launch: privileged,
-      subscription: privileged && chatGPTOnly()
-        ? await subscriptionStatus()
-        : undefined,
+      subscription: privileged && chatGPTOnly() ? await subscriptionStatus() : undefined,
       engines: choices,
       studies: H.studyRuns().map((r) => ({
         ...r,
@@ -214,11 +215,8 @@ async function action(
     const secret = launchSecret;
     const workspace = await createStudy(a);
     const request = { ...batch, repo: workspace.repo, base: workspace.head! };
-    let ticket: string | undefined;
-    if (privileged && fresh(secret)) {
-      ticket = authorize(request);
-    }
-    return json({ ...workspace, batch: request, plan, ticket });
+    const access = privileged && fresh(secret) ? authorize(request) : {};
+    return json({ ...workspace, batch: request, plan, ...access });
   }
   if (name === "start") {
     if (!privileged || a.confirm !== true) {
@@ -280,6 +278,42 @@ async function action(
   return error("Unknown studio operation", 404);
 }
 
+const paperBytes = 8 * 1024 * 1024;
+
+async function openArchive(req: Request) {
+  if (!permitted(req)) return error("请使用专用工作台链接。", 403);
+  if (req.headers.get("content-type") !== "application/zip" || !req.body) {
+    return error("请提供研究工作台导出的 ZIP。", 415);
+  }
+  const pin = req.headers.get("X-Study-Manifest") ?? undefined;
+  if (pin !== undefined && !/^[a-fA-F0-9]{64}$/.test(pin)) {
+    return error("请填写完整的 64 位清单摘要。", 400);
+  }
+  const folder = await Deno.makeTempDir({ prefix: "orchestra-read-" });
+  try {
+    const path = join(folder, "research.zip");
+    let size = 0;
+    const limit = new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        size += chunk.byteLength;
+        if (size > paperBytes) throw new Error("研究包不能超过 8 MiB。");
+        controller.enqueue(chunk);
+      },
+    });
+    await Deno.writeFile(path, req.body.pipeThrough(limit), {
+      mode: 0o600,
+      createNew: true,
+    });
+    const result = await reopenPaper(path, pin);
+    if (new TextEncoder().encode(JSON.stringify(result.request)).length > paperBytes - 1024) {
+      return error("研究资料过大，请从命令行使用 paper reopen。", 413);
+    }
+    return json(result);
+  } finally {
+    await Deno.remove(folder, { recursive: true });
+  }
+}
+
 export async function studioHandler(
   req: Request,
   url: URL,
@@ -292,9 +326,7 @@ export async function studioHandler(
     return new Response(await Deno.readFile(new URL(path, import.meta.url)), {
       headers: {
         ...headers,
-        "content-type": type.startsWith("text/")
-          ? type + "; charset=utf-8"
-          : type,
+        "content-type": type.startsWith("text/") ? type + "; charset=utf-8" : type,
       },
     });
   }
@@ -306,12 +338,29 @@ export async function studioHandler(
     req.headers.get("X-Study-Request") !== "1" ||
     req.headers.get("host") !== url.host
   ) return error("Use the local study page", 403);
+  if (url.pathname === "/studio/api/paper-reopen") {
+    try {
+      return await openArchive(req);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "";
+      if (message.includes("expected_manifest_sha256")) {
+        return error("清单摘要与指定版本不符，请核对原包和完整摘要。", 400);
+      }
+      return error(
+        /[\u4e00-\u9fff]/.test(message)
+          ? message.slice(0, 400)
+          : "无法校验研究包。请选用工作台导出的完整 ZIP，确认文件没有损坏。",
+        400,
+      );
+    }
+  }
   if (
     req.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !==
       "application/json"
   ) return error("Expected JSON", 415);
   try {
-    const data = await readJson(req.body, 2_500_000);
+    const paper = /^\/studio\/api\/paper(?:$|-)/.test(url.pathname);
+    const data = await readJson(req.body, paper && permitted(req) ? paperBytes : 2_500_000);
     if (object(data) !== data) throw new Error("Expected an object");
     return await action(
       req,

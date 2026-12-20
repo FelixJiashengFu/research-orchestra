@@ -1,5 +1,7 @@
 // Mathematics shares the workbench transport. Only an explicit action grants
 // model turns, and an imported study stays editable before project creation.
+import { locale, onLanguageChange, t, ui } from "./i18n.js";
+
 export function bindMath(
   {
     $,
@@ -19,6 +21,7 @@ export function bindMath(
     ready = false,
     timer,
     busy = false;
+  let environment, latestWorkers, projectList = [];
   let cursor = 0, journal = [], view = "report", revision = 0, pollVersion = 0;
   const issue = (e) => {
     $("math-notice").textContent = e.message || String(e);
@@ -37,20 +40,22 @@ export function bindMath(
       $("math").removeAttribute("aria-busy");
     }
   };
-  const selected = () =>
-    document.querySelector('input[name="math-mode"]:checked').value;
+  const selected = () => document.querySelector('input[name="math-mode"]:checked').value;
   const send = (action, params = {}) =>
     api("math", { action, ...(active ? { id: active.id } : {}), ...params });
   async function invoke(action, params = {}) {
     const id = active?.id;
     let value = await send(action, params);
     while (value.pending && value.job) {
-      $("math-message").textContent = "操作正在执行，读取任务 " + value.job;
+      $("math-message").textContent = t("操作正在执行，读取任务 ", "Waiting for task ") + value.job;
       value = await send("result", { id, job: value.job, waitMs: 15000 });
     }
     if (value.job && value.next != null) {
       throw new Error(
-        "结果超过自动读取上限。请使用 math result 分页读取任务 " + value.job,
+        t(
+          "结果超过自动读取上限。请使用 math result 分页读取任务 ",
+          "Result too large. Use math result to page through task ",
+        ) + value.job,
       );
     }
     return value;
@@ -60,6 +65,11 @@ export function bindMath(
   }
   async function refreshProjects() {
     const { projects } = await send("list");
+    projectList = projects;
+    renderProjects();
+  }
+  function renderProjects() {
+    const projects = projectList;
     const items = $("math-projects");
     items.replaceChildren();
     for (const p of projects) {
@@ -73,17 +83,57 @@ export function bindMath(
         text(
           "small",
           p.preset.toUpperCase() + " · " +
-            new Date(p.createdAt).toLocaleDateString("zh-CN") +
-            (p.open ? " · 已打开" : ""),
+            new Date(p.createdAt).toLocaleDateString(locale()) +
+            (p.open ? t(" · 已打开", " · Open") : ""),
         ),
       );
       b.setAttribute("aria-current", String(active?.id === p.id));
       items.append(b);
     }
     if (!projects.length) {
-      items.append(text("p", "暂无课题。输入问题或选择一个证明示例。", "hint"));
+      items.append(
+        text(
+          "p",
+          t(
+            "暂无课题。输入问题或选择一个证明示例。",
+            "No projects yet. Enter a question or load a proof example.",
+          ),
+          "hint",
+        ),
+      );
     }
   }
+  function renderEnvironment() {
+    const d = environment;
+    $("math-online").textContent = t("本机就绪", "Ready");
+    const check = $("math-check");
+    check.replaceChildren();
+    checkRow(t("内核版本", "Kernel"), d.revision.slice(0, 8));
+    checkRow("Node.js", d.node);
+    checkRow("Codex CLI", d.codex ? t("已检测到", "Detected") : t("未检测到", "Not detected"));
+    checkRow(
+      t("外部计算", "Computation"),
+      d.execMode === "sandbox" ? t("沙箱", "Sandbox") : t("已关闭", "Off"),
+    );
+    setOptions($("math-pack"), [
+      ["v5r", "v5r"],
+      ...d.packs.filter((p) => p !== "v5r").map((p) => [p, p]),
+      ["", t("仅框架", "Framework only")],
+    ]);
+  }
+  onLanguageChange(() => {
+    if (!ready) return;
+    renderEnvironment();
+    renderProjects();
+    if (!active) return;
+    $("math-title").textContent = active.preset.toUpperCase() + " · " + active.tools +
+      t(" 个工具", " tools");
+    if (latestWorkers) updateCounts(latestWorkers);
+    if (view === "events") drawEvents();
+    $("math-download").textContent = view === "files"
+      ? t("下载所选记录", "Download selection")
+      : ui("下载研究记录");
+  });
   async function show() {
     visible = true;
     await run(async () => {
@@ -92,23 +142,16 @@ export function bindMath(
         if (!info.launch) {
           $("math-create").disabled = true;
           throw new Error(
-            "请用 research 的 studio 操作或 deno task studio 打开专用工作台，以管理数学课题。",
+            t(
+              "请用 research 的 studio 操作或 deno task studio 打开专用工作台，以管理数学课题。",
+              "Open the private workbench with the research studio action or deno task studio to manage math projects.",
+            ),
           );
         }
-        $("math-online").textContent = "正在加载";
+        $("math-online").textContent = t("正在加载", "Loading");
         const d = await send("doctor");
-        $("math-online").textContent = "本机就绪";
-        const check = $("math-check");
-        check.replaceChildren();
-        checkRow("内核版本", d.revision.slice(0, 8));
-        checkRow("Node.js", d.node);
-        checkRow("Codex CLI", d.codex ? "已检测到" : "未检测到");
-        checkRow("外部计算", d.execMode === "sandbox" ? "沙箱" : "已关闭");
-        setOptions($("math-pack"), [
-          ["v5r", "v5r"],
-          ...d.packs.filter((p) => p !== "v5r").map((p) => [p, p]),
-          ["", "仅框架"],
-        ]);
+        environment = d;
+        renderEnvironment();
         ready = true;
       }
       await refreshProjects();
@@ -136,10 +179,11 @@ export function bindMath(
     }
   }
   function updateCounts(w) {
-    const labels = [["授权回合", w.budget], ["已启动", w.started], [
-      "运行中",
+    latestWorkers = w;
+    const labels = [[t("授权回合", "Granted"), w.budget], [t("已启动", "Started"), w.started], [
+      t("运行中", "Running"),
       w.running,
-    ], ["剩余回合", w.available]];
+    ], [t("剩余回合", "Available"), w.available]];
     $("math-counts").replaceChildren(...labels.map(([label, n]) => {
       const cell = document.createElement("div");
       cell.append(text("small", label), text("strong", String(n ?? 0)));
@@ -153,7 +197,10 @@ export function bindMath(
   function drawEvents() {
     $("math-output").textContent = journal.length
       ? journal.slice().reverse().map((e) => print(e)).join("\n\n")
-      : "尚无事件。开启成员研究后可查看进度和报告。";
+      : t(
+        "尚无事件。开启成员研究后可查看进度和报告。",
+        "No events yet. Start research to see progress and reports.",
+      );
   }
   async function poll() {
     clearTimeout(timer);
@@ -165,7 +212,7 @@ export function bindMath(
     cursor = events.cursor;
     updateCounts(events.workers || {});
     if (view === "events") drawEvents();
-    if (events.workers?.budget > 0) {
+    if (events.workers?.running > 0 || events.workers?.available > 0) {
       timer = setTimeout(() => poll().catch(issue), 3000);
     }
   }
@@ -178,7 +225,7 @@ export function bindMath(
     $("math-args").value = "{}";
     $("math-invoke").disabled = !tool;
     if (!tool) {
-      $("math-output").textContent = "没有匹配的工具。";
+      $("math-output").textContent = t("没有匹配的工具。", "No matching tools.");
       return;
     }
     const spec = await invoke("catalog", { tool });
@@ -196,8 +243,8 @@ export function bindMath(
     }
     catalogOffset = r.next;
     $("math-more").hidden = r.next == null;
-    $("math-message").textContent = "已显示 " + $("math-tools").length + " / " +
-      r.total + " 个工具。调用前先检查参数定义。";
+    $("math-message").textContent = t("已显示 ", "Showing ") + $("math-tools").length + " / " +
+      r.total + t(" 个工具。调用前先检查参数定义。", " tools. Check the parameter schema first.");
     if (!more) await describe();
   }
   async function display(next) {
@@ -211,14 +258,14 @@ export function bindMath(
     $("math-catalog").hidden = next !== "catalog";
     $("artifact-label").hidden = next !== "files";
     $("math-download").textContent = next === "files"
-      ? "下载所选记录"
-      : "下载研究记录";
+      ? t("下载所选记录", "Download selection")
+      : t("下载研究记录", "Download record");
     if (next === "files") {
       const result = await invoke("files");
       setOptions($("math-file"), result.files.map((f) => [f, f]));
       $("math-message").textContent = result.files.length
-        ? "已列出 " + result.files.length + " 个成果文件。"
-        : "尚无可查看的成果文件。";
+        ? t("已列出 ", "Found ") + result.files.length + t(" 个成果文件。", " output files.")
+        : t("尚无可查看的成果文件。", "No output files to display.");
       if (result.files.length) await showFile();
       return;
     }
@@ -238,10 +285,9 @@ export function bindMath(
     clearTimeout(timer);
     $("math-form").hidden = true;
     $("math-active").hidden = false;
-    document.querySelector('[data-math-view="files"]').hidden =
-      project.preset === "vmu-member";
+    document.querySelector('[data-math-view="files"]').hidden = project.preset === "vmu-member";
     $("math-title").textContent = project.preset.toUpperCase() + " · " +
-      project.tools + " 个工具";
+      project.tools + t(" 个工具", " tools");
     $("math-subject").textContent = project.problem;
     $("math-path").textContent = project.workspace + "\n" + project.session;
     $("math-control").hidden = project.preset === "vmu-member";
@@ -255,25 +301,42 @@ export function bindMath(
     await poll();
     await display("report");
   }
-  $("math-new").onclick = () => {
-    fresh("");
-    $("math-question").focus();
-  };
+  function newProblem(value) {
+    if (busy) return;
+    const apply = () => {
+      fresh(value);
+      $("math-question").focus();
+    };
+    if (!active && $("math-question").value.trim() && $("math-question").value !== value) {
+      confirmAction(
+        t("替换数学问题？", "Replace the problem?"),
+        t("尚未创建课题，当前输入会丢失。", "This will discard the current unsaved problem."),
+        t("替换", "Replace"),
+        apply,
+      );
+    } else apply();
+  }
+  $("math-new").onclick = () => newProblem("");
   $("math-refresh").onclick = show;
   $("math-modes").onchange = () => {
     $("math-pack-label").hidden = !selected().startsWith("vmu");
     $("math-parallel").disabled = selected() === "vmu-member";
   };
-  $("math-example").onclick = () => {
-    $("math-question").value =
-      "证明对每个正整数 n，都有 1 + 3 + … + (2n − 1) = n²。分别给出归纳证明和几何解释，核对 n = 1 的情形。";
-  };
+  $("math-example").onclick = () =>
+    newProblem(t(
+      "证明对每个正整数 n，都有 1 + 3 + … + (2n − 1) = n²。分别给出归纳证明和几何解释，核对 n = 1 的情形。",
+      "Prove that 1 + 3 + … + (2n − 1) = n² for each positive integer n. Give an induction proof and a geometric argument. Check n = 1.",
+    ));
   $("math-create").onclick = () =>
     run(async () => {
       const preset = selected(),
         problem = $("math-question").value.trim(),
         model = $("math-model").value.trim();
-      if (!problem) throw new Error("请填写数学问题。");
+      if (!$("math-parallel").checkValidity()) {
+        $("math-parallel").reportValidity();
+        return;
+      }
+      if (!problem) throw new Error(t("请填写数学问题。", "Enter a math problem."));
       const pack = $("math-pack").value;
       const project = await send("create", {
         problem,
@@ -301,7 +364,7 @@ export function bindMath(
   $("math-file").onchange = () => run(showFile);
   function selectedNote() {
     if (view === "files" && !$("math-file").value) {
-      throw new Error("请选择一个已有的成果文件。");
+      throw new Error(t("请选择一个已有的成果文件。", "Select an existing file."));
     }
     return invoke(
       "attach",
@@ -312,30 +375,35 @@ export function bindMath(
     const id = active.id;
     confirmAction(label, description, label, () =>
       run(async () => {
-        if (id !== active?.id) throw new Error("课题已切换，请重新确认。");
+        if (id !== active?.id) {
+          throw new Error(t("课题已切换，请重新确认。", "The project changed. Confirm again."));
+        }
         const result = await invoke(action, { ...params, confirm: true });
         if (action === "close") {
           fresh("");
           await refreshProjects();
-          toast("会话已关闭，课题已保留。");
+          toast(t("会话已关闭，课题已保留。", "Session closed. Project retained."));
           return;
         }
         await poll();
         if (action !== "call") await display("events");
-        $("math-message").textContent = label + "已完成。";
+        $("math-message").textContent = label + t("已完成。", " completed.");
         output(result);
       }));
   }
   $("math-budget").onclick = () => {
     const turns = Number($("math-turns").value);
     if (!Number.isInteger(turns) || turns < 1 || turns > 10000) {
-      issue(new Error("请填写 1 至 10000 的整数。"));
+      issue(new Error(t("请填写 1 至 10000 的整数。", "Enter a whole number from 1 to 10,000.")));
       return;
     }
     mutation(
       "budget",
-      "授权 " + turns + " 个回合",
-      "已有任务可能立即使用新额度。成员会通过本机 Codex 处理课题内容，可能产生费用。回合数不等于费用上限。",
+      t("授权 ", "Grant ") + turns + t(" 个回合", " turns"),
+      t(
+        "已有任务可能立即使用新额度。成员会通过本机 Codex 处理课题内容，可能产生费用。回合数不等于费用上限。",
+        "Existing tasks may use new turns immediately. Members use Codex with your ChatGPT plan. Turn counts do not cap usage.",
+      ),
       { turns },
     );
   };
@@ -351,12 +419,21 @@ export function bindMath(
     $("math-" + action).onclick = () =>
       mutation(
         action,
-        label,
+        action === "resume" ? t("继续研究", "Resume research") : ui(label),
         action === "close"
-          ? "将停止当前成员并保留研究文件，剩余回合不结转。"
+          ? t(
+            "将停止当前成员并保留研究文件，剩余回合不结转。",
+            "Stop active members and keep project files. Unused turns do not carry over.",
+          )
           : action === "pause"
-          ? "暂停新的成员调度。请在事件记录中核对在途任务。"
-          : "将使用已授权的 Codex 成员回合，课题内容会传给所选模型服务商。",
+          ? t(
+            "暂停新的成员调度。请在事件记录中核对在途任务。",
+            "Pause new assignments. Check Events for tasks still in progress.",
+          )
+          : t(
+            "将使用已授权的 Codex 成员回合，课题内容会传给所选模型服务商。",
+            "This uses your authorized Codex turns and sends project content to OpenAI.",
+          ),
       );
   }
   $("math-invoke").onclick = () => {
@@ -364,13 +441,16 @@ export function bindMath(
       const tool = $("math-tools").value;
       const args = JSON.parse($("math-args").value);
       if (!args || Array.isArray(args) || typeof args !== "object") {
-        throw new Error("请输入 JSON 对象。");
+        throw new Error(t("请输入 JSON 对象。", "Enter a JSON object."));
       }
       mutation(
         "call",
-        "调用工具",
-        "将执行 " + tool +
-          "。请先核对参数。此操作可能修改当前课题、使用已授权回合或触发已启用的沙箱计算。",
+        t("调用工具", "Run tool"),
+        t("将执行 ", "Run ") + tool +
+          t(
+            "。请先核对参数。此操作可能修改当前课题、使用已授权回合或触发已启用的沙箱计算。",
+            ". Check the parameters first. This may modify the project, use granted turns or run enabled sandbox computations.",
+          ),
         { tool, args },
       );
     } catch (e) {

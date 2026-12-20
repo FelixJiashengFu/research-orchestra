@@ -17,13 +17,15 @@ import sqlite3
 import sys
 import tempfile
 import time
+import zipfile
 
 STUDIO = Path(__file__).resolve().parents[1] / "studio"
 BACKEND = STUDIO / "paper-orchestra"
-sys.path[:0] = [str(STUDIO / "plugins/shared/mcp_server"), str(BACKEND / "utils")]
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(STUDIO / "plugins/shared/mcp_server"), str(BACKEND / "utils")]
 import po_prose_lint
 import po_research_bundle
 import venue_profile
+import research_zip
 
 ORIGINS = {
     "demo": "Synthetic example. These observations are for demonstration only.",
@@ -73,7 +75,7 @@ def ledger_for(packet: dict) -> dict:
         if (result["round"] != i or result["method"] != raw["method"]
                 or result["pairs"] != len(raw["observations"]) or raw["unit"] != protocol["unit"]):
             raise ValueError(f"Study and assessment disagree at round {i}")
-    ledger = {"version": 1, "kind": kind, "origin": ORIGINS[kind], "sources": sources,
+    ledger = {"version": 1, "kind": kind, "goal": packet["goal"], "origin": ORIGINS[kind], "sources": sources,
               "protocolSources": protocol["sources"], "rounds": results["rounds"],
               "metric": results["metric"], "unit": results["unit"], "direction": results["direction"]}
     if kind == "reviewed":
@@ -90,7 +92,8 @@ def manuscript(packet: dict, ledger: dict) -> str:
     if ledger["kind"] != "reviewed" and not packet["summary"].get("manuscriptChecked"):
         missing = [f"[{s}]" for s in ledger["protocolSources"] if f"[{s}]" not in draft]
         if missing:
-            draft = draft.rstrip() + "\n\n数据来源 " + " ".join(missing) + "\n"
+            label = "Data sources" if packet.get("language") == "en" else "数据来源"
+            draft = draft.rstrip() + "\n\n" + label + " " + " ".join(missing) + "\n"
     return draft
 
 
@@ -105,69 +108,142 @@ def same_value(value: str, expected: float | None) -> bool:
         return False
 
 
-def metric_checks(line: str, rounds: dict, unit: str):
-    """Check structured claims only. Never infer what a number in free prose denotes."""
+# Case identifiers use JSON strings. A bracket embedded in a case ID is data,
+# never a second source citation. The frontend escapes brackets the same way.
+def case_id(key: str) -> str:
+    return (json.dumps(key, ensure_ascii=False).replace("[", r"\u005b").replace("]", r"\u005d")
+            .replace("\u2028", r"\u2028").replace("\u2029", r"\u2029"))
+
+
+def metric_checks(line: str, rounds: dict, unit: str, observations: dict, in_table: bool):
+    """Return a fix only for a structured line with one unambiguous source."""
+    if match := re.match(r"\[(R[0-9]+)\]\s+case\s*=", line):
+        key = match[1]
+        if key not in rounds:
+            return
+        index = rounds[key]["round"]
+        try:
+            rest = line[match.end():].lstrip()
+            name, end = json.JSONDecoder().raw_decode(rest)
+            if not isinstance(name, str):
+                raise ValueError()
+        except (ValueError, RecursionError):
+            yield index, '样本编号请使用双引号，例如 case="QC-05"', None
+            return
+        sample = observations[key].get(name)
+        if sample is None:
+            yield index, f"[{key}] 没有这个样本编号，请对照逐例记录", None
+            return
+        values = re.fullmatch(r"\s+baseline=(\S+)\s+candidate=(\S+)\s+(.+)", rest[end:])
+        if (not values or not same_value(values[1], sample["baseline"]) or
+                not same_value(values[2], sample["candidate"]) or values[3] != unit):
+            corrected = (f"[{key}] case={case_id(name)} baseline={sample['baseline']} "
+                         f"candidate={sample['candidate']} {unit}")
+            yield index, f"样本的基线值、方案值或单位有误，应为 {corrected}", corrected
+        return
     claim = re.fullmatch(r"\[(R[0-9]+)\]\s+improvement\s*=\s*(\S*)\s*(.*)", line)
     if claim and claim[1] in rounds:
         row = rounds[claim[1]]
         if not same_value(claim[2], row["improvement"]) or claim[3] != unit:
-            yield row["round"], f"应为 [{claim[1]}] improvement={row['improvement']} {unit}"
+            corrected = f"[{claim[1]}] improvement={row['improvement']} {unit}"
+            yield row["round"], f"应为 {corrected}", corrected
         return
-    cells = [text.strip() for text in line.strip("|").split("|")]
-    if len(cells) != 7 or not re.fullmatch(r"\[R[0-9]+\]", cells[0]):
+    cells = [text.strip() for text in line.removeprefix("|").removesuffix("|").split("|")]
+    if not re.fullmatch(r"\[R[0-9]+\]", cells[0]):
+        if in_table and line.startswith("|") and not all(re.fullmatch(r":?-+:?", c) for c in cells):
+            yield None, "汇总表的首列应为已登记的轮次，例如 [R1]", None
         return
     row = rounds.get(cells[0][1:-1])
     if not row:
         return
     fields = ("pairs", "baselineMean", "candidateMean", "improvement", "pairedSD")
-    for value, field in zip(cells[1:6], fields):
-        expected = row[field]
-        if not same_value(value, expected):
-            yield row["round"], f"{cells[0]} 的 {field} 应为 {expected if expected is not None else 'n/a'}"
+    labels = ("样本数", "基线均值", "方案均值", "改善值", "配对差值标准差")
+    expected = [str(row[f]) if row[f] is not None else "n/a" for f in fields]
     wtl = f"{row['wins']} / {row['ties']} / {row['losses']}"
+    corrected = "| " + " | ".join([cells[0], *expected, wtl]) + " |"
+    if len(cells) != 7:
+        if in_table or (line.startswith("|") and len(cells) >= 5):
+            yield row["round"], f"{cells[0]} 的汇总表应有 7 列，当前有 {len(cells)} 列", corrected
+        return
+    errors = [f"{label}应为 {right}" for value, field, label, right in
+              zip(cells[1:6], fields, labels, expected) if not same_value(value, row[field])]
     if cells[-1].replace(" ", "") != wtl.replace(" ", ""):
-        yield row["round"], f"{cells[0]} 的改善、持平和变差样本数应为 {wtl}"
+        errors.append(f"改善 / 持平 / 变差应为 {wtl}")
+    if errors:
+        yield row["round"], cells[0] + " " + "，".join(errors), corrected
 
 
-def audit(path: Path, draft: str, ledger: dict) -> dict:
+def audit(path: Path, draft: str, ledger: dict, records: list[dict]) -> dict:
     lint = po_prose_lint.run({"source_path": str(path), "engine": "builtin", "limit": 40})
     # The randomly named temporary directory does not belong in the research output.
     lint.pop("sourcePath")
     rounds = {f"R{row['round']}": row for row in ledger["rounds"]}
     refs = {s["id"]: [] for s in ledger["sources"]} | {key: [] for key in rounds}
     errors = []
-    for number, text in enumerate(draft.splitlines(), 1):
-        for match in re.finditer(r"\[([RS][0-9][^\[\]]*)\]", text):
+    observations = {f"R{i}": {r["caseId"]: r for r in record["observations"]}
+                    for i, record in enumerate(records, 1)}
+    in_table = False
+    for number, text in enumerate(draft.replace("\r\n", "\n").replace("\r", "\n").split("\n"), 1):
+        # A case line contributes the initial round ID only. Literal brackets
+        # inside a hand-written sample identifier must not satisfy a citation.
+        sample = re.match(r"^\s*(\[R\d+\])\s+case\s*=", text)
+        markers = sample[1] if sample else text
+        for match in re.finditer(r"\[([RS][0-9][^\[\]]*)\]", markers):
             key = match[1]
             if key in refs:
                 if len(refs[key]) < 100 and refs[key][-1:] != [number]:
                     refs[key].append(number)
             elif len(errors) < 50:
                 errors.append({"code": "unknown-round" if key.startswith("R") else "unknown-source",
-                               "line": number, "message": f"第 {number} 行的 [{key[:32]}] 未登记。"})
+                               "line": number, "message": f"第 {number} 行的 [{key[:32]}] 未登记。",
+                               "messageEn": f"Line {number} refers to an unknown ID [{key[:32]}]."})
         if text.endswith("). Positive improvement favors the candidate. SD describes paired differences."):
             def field(value):
                 return re.sub(r"[\r\n|]", " ", value).replace("<", "&lt;").replace(">", "&gt;")
             heading = f"{field(ledger['metric'])} ({field(ledger['unit'])}, {ledger['direction']})"
             if not text.startswith(heading + ".") and len(errors) < 50:
                 errors.append({"code": "metric-mismatch", "line": number,
-                               "message": f"第 {number} 行的指标、单位或方向与登记值不符。应为 {heading}。"})
-        for index, suggestion in metric_checks(text.strip(), rounds, ledger["unit"]):
-            if len(errors) < 50:
-                errors.append({"code": "metric-mismatch", "line": number, "round": index,
-                               "message": f"第 {number} 行与原始复算结果不符。{suggestion}。"})
+                               "message": f"第 {number} 行的指标、单位或方向与登记值不符。应为 {heading}。",
+                               "messageEn": f"Line {number} has the wrong metric, unit or direction. Expected {heading}."})
+        line = text.strip()
+        if re.match(r"^\|\s*Round\s*\|\s*Pairs\s*\|", line):
+            in_table = True
+            continue
+        if not line.startswith("|"):
+            in_table = False
+        if len(errors) < 50:
+            for index, message, repair in metric_checks(line, rounds, ledger["unit"], observations, in_table):
+                issue = {"code": "metric-mismatch", "line": number,
+                         "message": f"第 {number} 行与原始复算结果不符。{message}。"}
+                if repair:
+                    issue["messageEn"] = f"Line {number} differs from the observations. Expected {repair}."
+                elif index:
+                    issue["messageEn"] = (f"Line {number} needs a valid double-quoted sample ID "
+                                          f"from round [R{index}].")
+                else:
+                    issue["messageEn"] = f"Line {number} needs a registered round in the first column."
+                if index:
+                    issue["round"] = index
+                if repair and not re.search(r"[\r\n\u2028\u2029]", repair):
+                    issue["replacement"] = repair
+                errors.append(issue)
     for key in [*ledger["protocolSources"], *rounds]:
         if not refs[key]:
-            error = {"code": "missing-source", "message": f"正文缺少来源 [{key}]。"}
+            error = {"code": "missing-source", "message": f"正文缺少来源 [{key}]。",
+                     "messageEn": f"Missing source [{key}] in the draft."}
             if key in rounds:
-                error.update(code="missing-round", round=rounds[key]["round"], message=f"正文缺少轮次 [{key}]。")
+                error.update(code="missing-round", round=rounds[key]["round"], message=f"正文缺少轮次 [{key}]。",
+                             messageEn=f"Missing round [{key}] in the draft.")
             errors.append(error)
     issues = [dict(err, severity="error") for err in errors]
     for item in lint["issues"]:
+        rule = item["rule"]
+        en, zh = po_prose_lint._REPEAT if rule == "Repetition" else po_prose_lint._RULES[rule][1:]
         issues.append({"code": "prose-" + item["rule"], "severity": "warning", "line": item["line"],
-                       "message": f"第 {item['line']} 行「{item['match']}」{item['review']}"})
+                       "message": f"第 {item['line']} 行「{item['match']}」{zh}",
+                       "messageEn": f"Line {item['line']} · “{item['match']}” {en}"})
     return {"issues": issues, "citations": refs, "prose": lint,
-            "scope": "Checks citation IDs and presence, seven-column worker rows, and lines like "
+            "scope": "Checks citation IDs and presence, seven-column worker rows, per-case values, and lines like "
                      "[R1] improvement=3 ms. Review all free-text claims against the original sources. "
                      "Shows up to 50 inline errors, 40 prose hints and 100 line numbers per ID."}
 
@@ -326,6 +402,8 @@ def process(request: dict, output: str | None = None, source: str | None = None)
         bag["expected_manifest_sha256"] = request["expectedManifestSha256"]
     if action == "verify" and source and not output:
         return po_research_bundle.run(dict(bag, action="verify", bundle_path=source))
+    if action == "reopen" and source and not output:
+        return research_zip.reopen(Path(source), request.get("expectedManifestSha256"))
     if action == "save-project" and "expectedManifestSha256" not in request:
         raise ValueError("Saving a Studio project requires a checked manifest")
     if action not in ("preview", "bundle", "save-project") or (action == "bundle") != (output is not None) or source is not None:
@@ -344,7 +422,7 @@ def process(request: dict, output: str | None = None, source: str | None = None)
             if "\x00" in content or len(content.encode()) > 8 * 1024**2:
                 raise ValueError("Each Studio input must be UTF-8 text up to 8 MiB")
             (root / name).write_bytes(content.encode())
-        review = audit(root / "manuscript.md", draft, ledger)
+        review = audit(root / "manuscript.md", draft, ledger, packet["rounds"])
         (root / "review.json").write_bytes(encode(review).encode())
         names = sorted([*files, "review.json"])
         bag.update(action="preview", run_dir=str(root), files=names)
@@ -358,7 +436,7 @@ def process(request: dict, output: str | None = None, source: str | None = None)
                 raise ValueError("Resolve manuscript errors before saving a Studio project")
             return save_project(title.strip(), venue["venue"], files, result["manifestSha256"])
         return {"title": title, "draft": draft, "issues": review["issues"], "files": names,
-                "manifestSha256": result["manifestSha256"], "ledger": ledger,
+                "manifestSha256": result["manifestSha256"], "ledger": ledger, "citations": review["citations"],
                 "venue": venue["venue"], "venueNote": venue["venueNote"]}
 
 
@@ -377,7 +455,7 @@ def main() -> None:
 if __name__ == "__main__":
     try:
         main()
-    except (ValueError, OSError, RuntimeError, sqlite3.Error) as exc:
+    except (ValueError, OSError, RuntimeError, sqlite3.Error, zipfile.BadZipFile) as exc:
         sys.exit(f"PaperOrchestra: {exc}")
     except (KeyError, TypeError, AttributeError, IndexError):
         sys.exit("Invalid paper packet. Supply a complete, assessed Worker study.")

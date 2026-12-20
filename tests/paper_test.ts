@@ -38,9 +38,11 @@ Deno.env.set(
   }]),
 );
 const {
+  editorPreview,
   paperPreview,
   paperOperation,
   packagePaper,
+  reopenPaper,
   prepareReview,
   verifyPaper,
   paperVenues,
@@ -95,11 +97,85 @@ Deno.test("Wasm → Studio → verified BagIt → real writing preflight, no mod
   assert.equal(imported.kind, "evidence");
   assert.deepEqual(imported.issues, []);
   assert.deepEqual(imported.summary, r.summary);
-  await assert.rejects(() =>
-    packagePaper({ ...pinned, draft: "Changed [S1] [R1]" })
-  );
+  await assert.rejects(() => packagePaper({ ...pinned, draft: "Changed [S1] [R1]" }));
   await assert.rejects(() => packagePaper({ ...pinned, venue: "acl" }));
   await assert.rejects(() => verifyPaper(input, "0".repeat(64)));
+});
+
+Deno.test("English text, local observations and reopening a checked snapshot", async () => {
+  const request = { ...demo, language: "en", venue: "journal-rsc-pccp" };
+  const preview = await paperPreview(request);
+  assert.match(preview.draft, /Six paired task timings/);
+  assert.match(preview.draft, /Data sources \[S1\]/);
+  assert(!("observations" in preview));
+  const local = await editorPreview(request);
+  assert.equal(local.observations[0].length, 6);
+  assert.equal(local.citations.R1.length, 1);
+  const subject = "双语稿 · Example";
+  const draft = preview.draft + '\n[R1] case="demo-3" baseline=12000 candidate=14000 ms';
+  const edited = { ...request, draft, goal: subject };
+  const current = await paperPreview(edited);
+  assert.deepEqual(current.issues, []);
+  const bytes = await packagePaper({
+    ...edited,
+    manifestSha256: current.manifestSha256,
+    confirm: true,
+  });
+  const file = scratch + "/en.zip";
+  await Deno.writeFile(file, bytes);
+  const data = await reopenPaper(file, current.manifestSha256);
+  assert.equal(data.request.source, "evidence");
+  assert.equal(data.request.goal, subject);
+  assert.equal(data.originalManifestSha256, current.manifestSha256);
+  const imported = await paperPreview(data.request);
+  assert.equal(imported.draft, draft);
+  assert.equal(imported.venue, request.venue);
+  assert.deepEqual(imported.issues, []);
+  assert.notEqual(imported.manifestSha256, current.manifestSha256);
+  await assert.rejects(() => reopenPaper(file, "0".repeat(64)));
+  await assert.rejects(() => paperPreview({ ...request, language: "auto" }));
+});
+
+Deno.test("valid archive checksums cannot substitute for recomputed measurements", async () => {
+  const snapshot = await paperPreview(demo);
+  const original = scratch + "/recompute-original.zip";
+  const inconsistent = scratch + "/recompute-edited.zip";
+  await Deno.writeFile(
+    original,
+    await packagePaper({
+      ...demo,
+      confirm: true,
+      manifestSha256: snapshot.manifestSha256,
+    }),
+  );
+  const kit = fileURLToPath(new URL("../studio/plugins/shared/mcp_server/", import.meta.url));
+  const repack = new Deno.Command(Deno.build.os === "windows" ? "python" : "python3", {
+    args: [
+      "-I",
+      "-B",
+      "-c",
+      `import json, pathlib, sys, tempfile, zipfile
+sys.path.insert(0, sys.argv[1])
+import po_research_bundle as bagit
+with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(sys.argv[2]) as source:
+    root = pathlib.Path(tmp)
+    for name in source.namelist():
+        if name.startswith("data/"):
+            (root / pathlib.Path(name).name).write_bytes(source.read(name))
+    ledger = root / "ledger.json"
+    data = json.loads(ledger.read_bytes())
+    data["rounds"][0]["improvement"] = 42
+    ledger.write_text(json.dumps(data), encoding="utf-8")
+    bagit.run(dict(action="create", run_dir=tmp, files=[p.name for p in root.iterdir()], bundle_path=sys.argv[3]))`,
+      kit,
+      original,
+      inconsistent,
+    ],
+  });
+  const result = await repack.output();
+  assert.equal(result.code, 0, new TextDecoder().decode(result.stderr));
+  assert.equal((await verifyPaper(inconsistent)).valid, true);
+  await assert.rejects(() => reopenPaper(inconsistent), /证据索引/);
 });
 
 Deno.test("edit invalidates the snapshot, routes only needed reviewers and never dispatches", async () => {
@@ -121,9 +197,7 @@ Deno.test("edit invalidates the snapshot, routes only needed reviewers and never
   assert.deepEqual(r.review.plan.waves, [["metrics"], ["editor"]]);
   assert.equal(r.review.plan.risk.writers, 0);
   const pin = { ...a, confirm: true, manifestSha256: r.manifestSha256 };
-  await assert.rejects(() =>
-    prepareReview({ ...pin, table: { ...table, unit: "µM" } })
-  );
+  await assert.rejects(() => prepareReview({ ...pin, table: { ...table, unit: "µM" } }));
   const job = await prepareReview(pin);
   assert.equal(job.batch.base, job.head);
   assert.equal(
@@ -166,6 +240,12 @@ Deno.test("authenticated workbench, single-purpose local exports and explicit re
   try {
     const assets = {
       "workbench.js": "text/javascript",
+      "cases.js": "text/javascript",
+      "reader.js": "text/javascript",
+      "i18n.js": "text/javascript",
+      "strings.js": "text/javascript",
+      "evidence.css": "text/css",
+      "workflow.js": "text/javascript",
       "workbench.css": "text/css",
       "mark.png": "image/png",
       "glass-crane.png": "image/png",
@@ -203,29 +283,54 @@ Deno.test("authenticated workbench, single-purpose local exports and explicit re
     const unconfirmed = await send("paper-project", preview);
     assert.equal(unconfirmed.status, 403);
     await unconfirmed.body?.cancel();
-    const project =
-      await (await send("paper-project", { ...preview, confirm: true })).json();
+    const project = await (await send("paper-project", { ...preview, confirm: true })).json();
     assert(project.projectId, project.error);
     assert.equal(project.reused, false);
-    const same =
-      await (await send("paper-project", { ...preview, confirm: true })).json();
+    const same = await (await send("paper-project", { ...preview, confirm: true })).json();
     assert.equal(same.projectId, project.projectId);
     assert.equal(same.reused, true);
     const blocked = await send("paper-review", preview);
     assert.equal(blocked.status, 403);
     await blocked.body?.cancel();
-    const job =
-      await (await send("paper-review", { ...preview, confirm: true })).json();
+    const job = await (await send("paper-review", { ...preview, confirm: true })).json();
     assert(job.ticket && job.batch.base);
+    assert(job.expiresAt > Date.now() && job.expiresAt <= Date.now() + 15 * 60_000);
     const noConsent = await send("start", { ticket: job.ticket });
     assert.equal(noConsent.status, 403);
     await noConsent.body?.cancel();
     const zip = await send("paper-bundle", { ...preview, confirm: true });
     assert.equal(zip.headers.get("content-type"), "application/zip");
-    assert.equal(
-      new TextDecoder().decode((await zip.arrayBuffer()).slice(0, 2)),
-      "PK",
-    );
+    const archive = await zip.arrayBuffer();
+    assert.equal(new TextDecoder().decode(archive.slice(0, 2)), "PK");
+    const upload = (body: ArrayBuffer, secret = session, pin = info.manifestSha256, ref = origin) =>
+      fetch(origin + "/studio/api/paper-reopen", {
+        method: "POST",
+        body,
+        headers: {
+          Origin: ref,
+          "X-Study-Request": "1",
+          "X-Study-Session": secret,
+          "X-Study-Manifest": pin,
+          "Content-Type": "application/zip",
+        },
+      });
+    for (
+      const [response, code] of [
+        [await upload(archive, "invalid"), 403],
+        [await upload(archive, session, info.manifestSha256, "https://example.com"), 403],
+        [await upload(archive, session, "0".repeat(64)), 400],
+        [await upload(archive.slice(0, 200)), 400],
+        [await send("paper-reopen", { path: scratch }), 415],
+      ] as const
+    ) {
+      assert.equal(response.status, code);
+      await response.body?.cancel();
+    }
+    const reopened = await (await upload(archive)).json();
+    assert.equal(reopened.originalManifestSha256, info.manifestSha256);
+    assert.equal(reopened.request.source, "evidence");
+    assert.equal(reopened.request.draft, info.draft);
+    assert(!("review" in reopened.request));
   } finally {
     await shutdownPanel();
   }
@@ -269,6 +374,11 @@ Deno.test("a reviewed two-round Git study imports the authored draft, then rejec
       (await verifyPaper(result.path, r.manifestSha256)).valid,
       true,
     );
+    const imported = await reopenPaper(result.path, r.manifestSha256);
+    const detached = await paperPreview(imported.request);
+    assert.equal(detached.kind, "evidence");
+    assert(!("head" in detached.ledger || "runId" in detached.ledger));
+    assert.deepEqual(detached.summary.rounds, r.summary.rounds);
     await H.retry({
       runId,
       taskId: "survey-1",

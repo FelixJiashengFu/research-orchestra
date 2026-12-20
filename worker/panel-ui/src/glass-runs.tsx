@@ -1,3 +1,4 @@
+import { label, usePanelLocale } from './locale'
 import { useEffect, useRef, useState } from 'react'
 
 import { GlassButton } from './components/liquid-glass/glass-button'
@@ -19,6 +20,7 @@ import { GlassCard } from './components/liquid-glass/glass-card'
 export type TaskSnapshot = {
   id: string
   title?: string
+  state?: string
   phase?: string
   phaseLabel?: string
   now?: string
@@ -74,21 +76,27 @@ const PHASE_DOT: Record<string, string> = {
 }
 
 function verifyLabel(verify?: string): string {
-  if (verify === 'passed') return '检查通过'
-  if (verify === 'failed') return '检查失败'
-  if (verify === 'skipped') return '检查跳过'
+  if (verify === 'passed') return label('检查通过', 'Checks passed')
+  if (verify === 'failed') return label('检查失败', 'Check failed')
+  if (verify === 'skipped') return label('检查跳过', 'Check skipped')
   return ''
+}
+
+const states: Record<string, string> = {
+  preparing: 'Preparing', running: 'Working', finishing: 'Finishing', queued: 'Queued',
+  done: 'Done', blocked: 'Blocked', failed: 'Failed', timeout: 'Timed out',
+  cancelled: 'Cancelled', interrupted: 'Interrupted',
 }
 
 function TaskRow({ runId, task }: { runId: string; task: TaskSnapshot }) {
   const meta: string[] = []
-  if (task.attempts) meta.push('第 ' + task.attempts + ' 次 · ' + fmtMs(task.elapsedMs))
-  if (task.turns) meta.push(task.turns + ' 步')
-  if (task.tools) meta.push(task.tools + ' 次工具')
-  if (task.changed) meta.push(task.changed + ' 文件')
+  if (task.attempts) meta.push(label('第 ', 'Attempt ') + task.attempts + label(' 次 · ', ' · ') + fmtMs(task.elapsedMs))
+  if (task.turns) meta.push(task.turns + label(' 步', ' steps'))
+  if (task.tools) meta.push(task.tools + label(' 次工具', ' tools'))
+  if (task.changed) meta.push(task.changed + label(' 文件', ' files'))
   if (task.model) meta.push(task.model)
-  if (task.effort) meta.push('请求档位 ' + task.effort)
-  if (task.sandbox && task.sandbox !== 'default') meta.push('沙箱' + (task.sandbox === 'on' ? '开' : '关'))
+  if (task.effort) meta.push(label('请求档位 ', 'Effort ') + task.effort)
+  if (task.sandbox && task.sandbox !== 'default') meta.push(label('沙箱', 'Sandbox ') + (task.sandbox === 'on' ? label('开', 'On') : label('关', 'Off')))
   const verify = verifyLabel(task.verify)
   const openSettings = () => {
     document.dispatchEvent(
@@ -104,7 +112,7 @@ function TaskRow({ runId, task }: { runId: string; task: TaskSnapshot }) {
       />
       <div className="lg-task-main">
         <div className="lg-tline">
-          <span className="lg-pill">{task.phaseLabel || task.phase || ''}</span>
+          <span className="lg-pill">{label(task.phaseLabel || task.phase || '', states[task.state || ''] || task.phase || '')}</span>
           <b>{task.id}</b>
           {task.title ? <span className="lg-ttitle">{task.title}</span> : null}
         </div>
@@ -116,18 +124,18 @@ function TaskRow({ runId, task }: { runId: string; task: TaskSnapshot }) {
         <span>
           {meta.join(' · ')}
           {verify ? ' ' + verify : ''}
-          {task.outOfScope ? ' · ' + task.outOfScope + ' 越界文件' : ''}
+          {task.outOfScope ? ' · ' + task.outOfScope + label(' 越界文件', ' out of scope') : ''}
         </span>
         {task.nextSettings ? (
-          <span className="lg-next">下次启动：{task.nextSettings.model} · {task.nextSettings.effort}{task.nextSettings.sandbox ? ' · 沙箱' + (task.nextSettings.sandbox === 'on' ? '开' : task.nextSettings.sandbox === 'off' ? '关' : '跟随默认') : ''}</span>
+          <span className="lg-next">{label('下次启动：', 'Next start · ')}{task.nextSettings.model} · {task.nextSettings.effort}{task.nextSettings.sandbox ? label(' · 沙箱', ' · Sandbox ') + (task.nextSettings.sandbox === 'on' ? label('开', 'On') : task.nextSettings.sandbox === 'off' ? label('关', 'Off') : label('跟随默认', 'Default')) : ''}</span>
         ) : null}
         <GlassButton
           size="sm"
           tint={0.3}
-          aria-label={task.id + ' 更换模型和档位'}
+          aria-label={task.id + label(' 更换模型和档位', ' Model & effort')}
           onClick={openSettings}
         >
-          更换模型和档位
+          {label('更换模型和档位', 'Model & effort')}
         </GlassButton>
       </div>
     </div>
@@ -135,6 +143,7 @@ function TaskRow({ runId, task }: { runId: string; task: TaskSnapshot }) {
 }
 
 export function GlassRuns() {
+  usePanelLocale()
   const [snap, setSnap] = useState<PanelSnapshotData | null>(null)
   const pausedRef = useRef(false)
 
@@ -166,8 +175,8 @@ export function GlassRuns() {
   if (runs.length === 0) {
     return (
       <GlassCard tint={0.62} blur={2.5} className="lg-run lg-empty">
-        <div className="lg-empty-title">还没有工人开工</div>
-        <div>调度方发出 dispatch 后，这里会立刻出现工人们的工作与休息情况。</div>
+        <div className="lg-empty-title">{label('还没有工人开工', 'No active workers')}</div>
+        <div>{label('调度方发出 dispatch 后，这里会立刻出现工人们的工作与休息情况。', 'Dispatch a task to see worker activity.')}</div>
       </GlassCard>
     )
   }
@@ -183,12 +192,12 @@ export function GlassRuns() {
         >
           <div className="lg-run-head">
             <span className="lg-run-id">{run.id}</span>
-            <span className="lg-tag">{run.engineLabel || ''} 工人</span>
+            <span className="lg-tag">{run.engineLabel || ''}{label(' 工人', ' workers')}</span>
             <span className="lg-repo">{repoBase(run.repo)}</span>
-            {run.landed ? <span className="lg-tag lg-tag-ok">已落地</span> : null}
+            {run.landed ? <span className="lg-tag lg-tag-ok">{label('已落地', 'Applied')}</span> : null}
             <span className="lg-rhs">
-              墙钟 {fmtMs(run.wallMs)} · 工人合计 {fmtMs(run.workerMs)}
-              {run.ratio ? ' · ' + run.ratio.toFixed(1) + 'x 并行' : ''}
+              {label('墙钟 ', 'Wall time ')}{fmtMs(run.wallMs)}{label(' · 工人合计 ', ' · Workers ')}{fmtMs(run.workerMs)}
+              {run.ratio ? ' · ' + run.ratio.toFixed(1) + label('x 并行', 'x parallel') : ''}
             </span>
           </div>
           {(run.tasks || []).map((task) => (

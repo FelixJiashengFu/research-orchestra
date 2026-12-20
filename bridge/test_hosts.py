@@ -63,9 +63,15 @@ class HostTests(unittest.TestCase):
                             with self.assertRaisesRegex(AssertionError, "ChatGPT"):
                                 invoke("tools/call", {"name": "compose", "arguments": {
                                     "lead": {"engine": "dsh"}, "workers": []}})
-                            req = {"name": "paper", "arguments": {"source": "demo", "action": "preview"}}
+                            req = {"name": "paper", "arguments": {
+                                "source": "demo", "action": "preview",
+                                "language": "en" if platform == "codex" else "zh-CN",
+                            }}
                             result = invoke("tools/call", req)
-                            pin = json.loads(result["content"][0]["text"])["manifestSha256"]
+                            snapshot = json.loads(result["content"][0]["text"])
+                            self.assertIn("Six paired" if platform == "codex" else "六组模拟", snapshot["draft"])
+                            self.assertNotIn("observations", snapshot)
+                            pin = snapshot["manifestSha256"]
                             req["arguments"].update(action="bundle", manifestSha256=pin, confirm=True)
                             result = invoke("tools/call", req)
                             path = json.loads(result["content"][0]["text"])["path"]

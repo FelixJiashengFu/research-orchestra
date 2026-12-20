@@ -100,6 +100,82 @@ class PaperTests(unittest.TestCase):
                 issue, = self.preview(draft="[S1]\n" + line)["issues"]
                 self.assertEqual((issue["code"], issue["line"], issue["round"]), ("metric-mismatch", 2, 1))
 
+    def test_case_claim_checks_both_values_unit_and_identifier(self):
+        claim = '[R1] case="a" baseline=4 candidate=2 ms'
+        self.assertEqual(self.preview(draft="[S1]\n" + claim)["issues"], [])
+        for bad in [claim.replace("4", "5"), claim.replace("2", "-2"), claim.replace("ms", "s")]:
+            issue, = self.preview(draft="[S1]\n" + bad)["issues"]
+            self.assertEqual((issue["line"], issue["replacement"]), (2, claim))
+            self.assertIn(claim, issue["messageEn"])
+        for bad in [claim.replace('"a"', '"x"'), claim.replace('"a"', "a"), '[R1] case=[1]']:
+            issue, = self.preview(draft="[S1]\n" + bad)["issues"]
+            self.assertEqual(issue["code"], "metric-mismatch")
+            self.assertNotIn("replacement", issue)
+
+    def test_sample_id_cannot_add_a_second_citation(self):
+        name = 'a [S2] / "对照"'
+        self.packet["protocol"]["cases"] = [name]
+        self.packet["rounds"][0]["observations"][0]["caseId"] = name
+        literal = paper.case_id(name)
+        claim = f"[R1] case={literal} baseline=4 candidate=2 ms"
+        self.assertEqual(self.preview(draft="[S1]\n" + claim)["issues"], [])
+        self.assertNotIn("[S2]", literal)
+        self.assertEqual(json.loads(literal), name)
+        self.packet["protocol"]["cases"] = ["[S1]"]
+        self.packet["rounds"][0]["observations"][0]["caseId"] = "[S1]"
+        sample_only = '[R1] case="[S1]" baseline=4 candidate=2 ms'
+        result = self.preview(draft=sample_only)
+        self.assertEqual([i["code"] for i in result["issues"]], ["missing-source"])
+        self.assertEqual(result["citations"]["S1"], [])
+
+    def test_truncated_table_reports_a_single_reversible_correction(self):
+        for bad in [ROW.replace("| 2 | n/a", "| n/a"), ROW.replace("4", "9").replace("n/a", "0")]:
+            snapshot = self.preview(draft="[S1]\n" + bad)
+            issue, = snapshot["issues"]
+            self.assertEqual(issue["replacement"], ROW)
+            self.assertEqual(snapshot["citations"], {"S1": [1], "R1": [2]})
+            self.assertEqual(self.preview(draft="[S1]\n" + issue["replacement"])["issues"], [])
+
+    def test_reopen_extracts_exact_draft_but_not_stored_authority(self):
+        goal = "起始" + "实验" * 95 + "\n\n## Hypothesis\n\n并非标题"
+        draft = "原稿 [S1] [R1]\n\n" + ROW
+        packet = dict(self.packet, kind="reviewed", head="a" * 40, runId="id", draft=draft, goal=goal)
+        saved = paper.process({"action": "bundle", "packet": packet}, self.bundle)
+        args = {"action": "reopen", "expectedManifestSha256": saved["manifestSha256"]}
+        original = paper.process(args, source=self.bundle)
+        self.assertEqual((original["goal"], original["draft"]), (goal, draft))
+        self.assertNotIn("head", original["evidence"])
+        self.assertNotIn("review", original)
+        with self.assertRaisesRegex(ValueError, "expected_manifest"):
+            paper.process(dict(args, expectedManifestSha256="0" * 64), source=self.bundle)
+        with zipfile.ZipFile(self.bundle) as archive:
+            files = {n: archive.read(n) for n in archive.namelist()}
+        files["data/manuscript.md"] = b"changed"
+        with zipfile.ZipFile(self.bundle, "w") as archive:
+            for name, data in files.items():
+                archive.writestr(name, data)
+        with self.assertRaisesRegex(ValueError, "verification failed"):
+            paper.process({"action": "reopen"}, source=self.bundle)
+
+    def test_reopen_v03_brief_and_reject_extra_files(self):
+        saved = paper.process({"action": "bundle", "packet": self.packet}, self.bundle)
+        root = Path(self.bundle).parent
+        with zipfile.ZipFile(self.bundle) as archive:
+            for name in saved["files"]:
+                (root / name).write_bytes(archive.read("data/" + name))
+        ledger = json.loads((root / "ledger.json").read_bytes())
+        del ledger["goal"]
+        (root / "ledger.json").write_text(json.dumps(ledger), encoding="utf-8")
+        old = str(root / "old.zip")
+        settings = dict(action="create", run_dir=str(root), files=saved["files"], bundle_path=old)
+        paper.po_research_bundle.run(settings)
+        self.assertEqual(paper.process({"action": "reopen"}, source=old)["goal"], self.packet["goal"])
+        (root / "extra.txt").write_text("extra")
+        extra = str(root / "extra.zip")
+        paper.po_research_bundle.run(dict(settings, files=saved["files"] + ["extra.txt"], bundle_path=extra))
+        with self.assertRaisesRegex(ValueError, "9"):
+            paper.process({"action": "reopen"}, source=extra)
+
     def isolated_studio(self):
         home = Path(self.bundle).parent / "home"
         home.mkdir()

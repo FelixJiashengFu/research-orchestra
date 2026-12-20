@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import shlex
@@ -15,54 +14,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 STUDIO = ROOT / "studio" / "paper-orchestra"
 sys.path.insert(0, str(ROOT / "studio" / "plugins" / "shared" / "mcp_server"))
-import po_research_bundle as bagit
+sys.path.insert(0, str(ROOT / "bridge"))
+from research_zip import MATERIALS, bagit, metadata, read_packet
 
 sys.path.insert(0, str(STUDIO))
 from utils import subscription
 
-MATERIALS = ("idea_sparse.md", "experimental_log.md")
-COMPANIONS = (
-    "manuscript.md", "manuscript.tex", "evidence.json", "review.json",
-    "venue.json", "ledger.json", "worker-report.md",
-)
-MAX_TEXT = 8 * 1024 * 1024
 WARNING = (
     "Writing sends text to Codex using your ChatGPT sign-in and uses your plan allowance. "
     "Scholarly services may receive search terms. Review the inputs before compiling generated TeX. "
     "Model API keys and fallback providers are disabled."
 )
-
-
-def read_packet(path: Path, pin: str | None) -> tuple[dict, dict[str, bytes]]:
-    request = {"action": "verify", "bundle_path": str(path)}
-    if pin is not None:
-        request["expected_manifest_sha256"] = pin
-    report = bagit.run(request)
-    if not report["valid"]:
-        raise ValueError("Bundle verification failed: " + ", ".join(report["issues"]))
-
-    records = {f["path"]: f for f in report["files"]}
-    payload = {}
-    # Never use archive paths as destinations. Bind each actual read to the
-    # verifier's report in case the file changed after the verification pass.
-    with zipfile.ZipFile(path) as archive:
-        for name in MATERIALS + COMPANIONS:
-            if name not in records:
-                if name in MATERIALS:
-                    raise ValueError(f"Missing Studio input: {name}")
-                continue
-            size = records[name]["bytes"]
-            if size > MAX_TEXT:
-                raise ValueError(f"Studio input exceeds 8 MiB: {name}")
-            with archive.open("data/" + name) as member:
-                data = member.read(size + 1)
-            if len(data) != size or hashlib.sha256(data).hexdigest() != records[name]["sha256"]:
-                raise ValueError("The archive changed after verification")
-            text = data.decode("utf-8")
-            if "\x00" in text or (name in MATERIALS and not text.strip()):
-                raise ValueError(f"Expected non-empty UTF-8 text: {name}")
-            payload[name] = data
-    return report, payload
 
 
 def template_for(venue: str) -> Path:
@@ -74,13 +36,6 @@ def template_for(venue: str) -> Path:
         if all(f.is_file() and not f.is_symlink() for f in files):
             return path
     raise ValueError("Expected a bundled Studio template name, e.g. cvpr2025")
-
-
-def metadata(payload: dict[str, bytes], name: str) -> dict:
-    value = json.loads(payload.get(name, b"{}"))
-    if not isinstance(value, dict):
-        raise TypeError(f"Expected an object in {name}")
-    return value
 
 
 def materialize(destination: Path, payload: dict[str, bytes], report: dict, venue: str) -> None:

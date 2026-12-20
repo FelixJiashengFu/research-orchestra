@@ -1,3 +1,4 @@
+import { label, usePanelLocale } from './locale'
 import { useEffect, useState } from 'react'
 
 import { GlassCard } from './components/liquid-glass/glass-card'
@@ -27,6 +28,7 @@ function toCount(value: unknown): number {
  * 'glass-ready' so the page CSS can suppress the duplicate summary.
  */
 export function GlassOverview() {
+  usePanelLocale()
   const [counts, setCounts] = useState<Summary>(EMPTY)
 
   useEffect(() => {
@@ -49,16 +51,16 @@ export function GlassOverview() {
   }, [])
 
   const stats: { key: keyof Summary; label: string; className: string }[] = [
-    { key: 'working', label: '工作中', className: 'lg-work' },
-    { key: 'resting', label: '待命', className: 'lg-rest' },
-    { key: 'done', label: '已完工', className: 'lg-done' },
-    { key: 'failed', label: '异常', className: 'lg-fail' },
+    { key: 'working', label: label('工作中', 'Working'), className: 'lg-work' },
+    { key: 'resting', label: label('待命', 'Idle'), className: 'lg-rest' },
+    { key: 'done', label: label('已完工', 'Done'), className: 'lg-done' },
+    { key: 'failed', label: label('异常', 'Issues'), className: 'lg-fail' },
   ]
 
   return (
-    <GlassCard role="group" aria-label="工人概览" tint={0.34} blur={2} optics={{ refraction: 1.35, bendDepth: 0.85, saturation: 1.6 }} className="lg-card">
+    <GlassCard role="group" aria-label={label('工人概览', 'Worker overview')} tint={0.34} blur={2} optics={{ refraction: 1.35, bendDepth: 0.85, saturation: 1.6 }} className="lg-card">
       <div className="lg-head">
-        <span className="lg-title">工人概览</span>
+        <span className="lg-title">{label('工人概览', 'Worker overview')}</span>
       </div>
       <div className="lg-grid">
         {stats.map((stat) => (

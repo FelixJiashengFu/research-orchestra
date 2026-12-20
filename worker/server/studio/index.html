@@ -8,6 +8,7 @@
   <link rel="icon" href="/studio/mark.png">
   <link rel="stylesheet" href="/studio/studio.css">
   <link rel="stylesheet" href="/studio/workbench.css">
+  <link rel="stylesheet" href="/studio/evidence.css">
   <script type="module" src="/studio/app.js"></script>
 </head>
 <body>
@@ -45,6 +46,7 @@
 <div id="mobile-bar">
   <button id="nav-open" aria-controls="sidebar" aria-expanded="false" aria-label="打开导航"><svg><use href="#i-menu"/></svg></button>
   <button data-go="home" class="mobile-brand"><img src="/studio/mark.png" alt="">Research Orchestra</button>
+  <button data-language lang="en" aria-label="EN · English">EN</button>
   <button id="mobile-search" aria-label="搜索功能"><svg><use href="#i-search"/></svg></button>
 </div>
 <div id="nav-shade" hidden></div>
@@ -73,13 +75,14 @@
   <button id="about-open" aria-haspopup="dialog"><svg><use href="#i-info"/></svg>使用指南与关于</button>
  </div>
  <div class="signin-box">
-   <button id="subscription-check" aria-label="检查 ChatGPT 登录状态" title="重新检查本机 Codex 登录">
+   <button id="subscription-check" title="重新检查本机 Codex 登录">
      <svg><use href="#i-orbit"/></svg><span>ChatGPT 订阅<small id="login-label" role="status">正在检查登录…</small></span>
      <svg><use href="#i-time"/></svg>
    </button>
  </div>
  <div class="side-bottom">
    <span id="local-mode">连接本机中</span>
+   <button data-language lang="en" aria-label="EN · English">EN</button>
    <button id="theme-toggle" aria-label="切换配色"><svg><use href="#i-moon"/></svg></button>
  </div>
 </aside>
@@ -130,7 +133,7 @@
    </div>
    <div class="inventory">
      <button data-go="history"><strong id="total-studies">—</strong>本机研究</button>
-     <button data-go="design"><strong id="available-engines">—</strong>可用引擎</button>
+     <button data-go="design"><strong id="available-engines">—</strong><span id="engine-label">已检测引擎</span></button>
      <button data-go="math"><strong id="math-count">—</strong>数学模式</button>
      <button id="browse-venues"><strong id="venue-count">—</strong>投稿模板</button>
    </div>
@@ -182,7 +185,8 @@
    <aside class="route sheet">
     <div class="line"><h2>执行路线</h2><span class="local" id="preview-badge">离线预览</span></div>
     <p class="hint" id="route-count"></p>
-    <div id="flow" aria-label="按依赖分组的计划"></div>
+      <p class="hint" id="route-help">点选阶段查看任务内容、前置条件和文件范围。</p>
+    <div id="flow" role="group" aria-label="按依赖分组的计划"></div>
     <div class="route-bottom">
       <p id="preview-error" role="alert" class="error"></p>
       <p class="hint" id="route-note">开题阶段只生成报告，不执行实验。</p>
@@ -194,6 +198,7 @@
         <button id="save-batch" class="wide">下载派工参数</button>
         <button id="launch" class="primary wide"><svg><use href="#i-play"/></svg>确认派工</button>
         <p class="hint" id="launch-note"></p>
+        <button class="quiet wide" id="replace-expired" hidden>重新预览计划</button>
       </div>
     </div>
    </aside>
@@ -248,7 +253,7 @@
            </div>
            <p class="hint">每次启动或唤醒成员使用一个回合。一个回合可能包含多次模型调用。</p>
          </div>
-         <div class="buttons math-tabs" aria-label="课题信息">
+         <div class="buttons math-tabs" role="group" aria-label="课题信息">
            <button data-math-view="report">研究报告</button><button data-math-view="files">成果文件</button><button data-math-view="events">事件记录</button>
            <button data-math-view="status">状态详情</button><button data-math-view="catalog">工具目录</button>
          </div>
@@ -282,22 +287,25 @@
     <div class="sheet table-entry">
       <div class="line"><h2>原始观测</h2><span class="local" id="table-label">模拟数据</span></div>
       <label for="csv">粘贴 CSV 或从 Excel 复制数据</label>
-      <textarea id="csv" rows="10" spellcheck="false"></textarea>
-      <p class="hint">第一列为 caseId，第二列为 baseline。每个方案占一列，列名自定。保留所有样本，缺失值请先核对。</p>
+      <textarea id="csv" rows="9" spellcheck="false" aria-describedby="csv-hint table-error"></textarea>
+      <div class="line csv-status"><small id="csv-count"></small><button class="quiet" id="csv-template">下载 CSV 模板</button></div>
+      <p class="hint" id="csv-hint">首两列为 caseId 和 baseline。每个方案占一列，最多 1,000 对。支持拖入 CSV 或 TSV。</p>
       <div class="form-grid">
         <label>指标<input id="metric" value="任务耗时" maxlength="120"></label>
         <label>单位<input id="unit" value="ms" maxlength="48"></label>
       </div>
       <label>评价方向<select id="direction"><option value="minimize">越低越好</option><option value="maximize">越高越好</option></select></label>
       <p class="error" id="table-error" role="alert"></p>
-      <button class="primary wide" id="compute">计算配对差值</button>
+      <button class="quiet" id="table-locate" hidden>定位原始行</button>
+      <button class="primary wide" id="compute" aria-keyshortcuts="Meta+Enter Control+Enter">计算配对差值</button>
     </div>
     <div class="sheet chart-sheet">
       <div class="line"><h2>方案对比</h2><select id="which" aria-label="图表方案"></select></div>
       <div id="plot"></div>
+      <div id="case-panel" hidden></div>
       <div id="analysis-results"></div>
       <div class="buttons exports">
-       <button id="to-study" class="quiet">用于研究设计</button>
+       <button id="to-study" class="quiet" disabled>用于研究设计</button>
        <button id="to-math">数学复算</button>
        <button id="export-md"><svg><use href="#i-down"/></svg>报告</button>
        <button id="export-json"><svg><use href="#i-down"/></svg>证据 JSON</button>
@@ -309,16 +317,31 @@
  <section id="history" hidden aria-labelledby="history-heading">
   <div class="page-heading">
    <div><p class="kicker">Runs &amp; Manuscripts</p><h1 id="history-heading">运行与稿件</h1><p>按提交和尝试次数追踪资料、实验与复核结果。</p></div>
-   <button id="refresh">刷新运行记录</button>
+   <div class="buttons"><button id="refresh">刷新运行记录</button><button id="history-archive"><svg><use href="#i-up"/></svg>打开研究包 ZIP</button></div>
   </div>
   <div class="analysis-layout">
    <div class="sheet history-entry">
-     <label class="heading" for="runs">本机研究</label><select id="runs"></select>
+     <div class="line"><label class="heading" for="runs">本机研究</label><small id="run-count" role="status"></small></div>
+     <div id="run-filters" hidden>
+      <input id="run-query" type="search" autocomplete="off" placeholder="搜索运行编号" aria-label="搜索运行编号">
+      <select id="run-filter" aria-label="筛选运行状态">
+        <option value="all">全部状态</option><option value="active">执行中</option>
+        <option value="ready">可导出</option><option value="attention">需要检查</option>
+      </select>
+     </div>
+     <select id="runs"></select>
+     <div id="run-stats" hidden><p id="stage-tally"></p><progress id="run-meter" aria-label="阶段完成进度"></progress></div>
      <div id="progress"></div>
      <div class="buttons" id="run-controls" hidden><button id="resume">继续未启动阶段</button><button id="stop" class="danger">停止运行</button></div>
    </div>
    <div class="sheet chart-sheet">
      <div class="line"><h2>研究记录</h2><span id="readiness" class="local"></span></div>
+     <div id="run-empty" hidden>
+       <svg aria-hidden="true"><use href="#i-route"/></svg>
+       <h3>从研究问题开始</h3>
+       <p>先预览分工和依赖关系。确认派工后，运行进度、复核意见和稿件版本会出现在这里。</p>
+       <div class="buttons"><button class="primary" data-go="design">设计研究</button><button id="history-preview">预览配对示例</button></div>
+     </div>
      <div id="run-results"></div>
      <p id="report-note" class="hint"></p>
      <pre id="manuscript" hidden></pre>
@@ -350,7 +373,8 @@
       <h2>从一份实验记录开始</h2>
       <p>试用六组模拟数据，逐条核对配对差值、修改初稿，再查看投稿模板的要求。预览和检查都在本机完成。</p>
       <div class="buttons">
-        <button id="paper-demo" class="primary">载入示例<svg><use href="#i-arrow"/></svg></button>
+        <button id="paper-reopen" class="primary" disabled><svg><use href="#i-up"/></svg>打开研究包 ZIP</button>
+        <button id="paper-demo">载入示例<svg><use href="#i-arrow"/></svg></button>
         <button id="paper-import"><svg><use href="#i-up"/></svg>导入证据 JSON</button>
         <input type="file" id="paper-evidence-file" accept=".json" hidden>
       </div>
@@ -387,10 +411,14 @@
       <section>
         <div class="line"><h2>稿件</h2><span id="paper-origin"></span></div>
         <p id="paper-lineage" class="hint"></p>
+        <details id="paper-receipt" hidden><summary>原研究包已校验</summary><p class="hint">重新打开后按外部证据处理，复核状态不会继承。原包清单 SHA-256</p><code id="paper-original-sha"></code></details>
         <label for="paper-title">写作主题</label>
-        <input id="paper-title" type="text" autocomplete="off">
+        <textarea id="paper-title" rows="1" autocomplete="off"></textarea>
         <div class="line paper-tools">
-          <label for="paper-draft">Markdown 正文</label>
+          <div role="group" aria-label="稿件视图" class="segments">
+            <button id="paper-edit" aria-pressed="true">编辑</button>
+            <button id="paper-read" aria-pressed="false">阅读预览</button>
+          </div>
           <div class="buttons">
             <span id="paper-count" class="hint"></span>
             <button id="paper-write"><svg><use href="#i-paper"/></svg>Codex 写作</button>
@@ -398,8 +426,10 @@
             <input type="file" id="paper-draft-file" accept=".md,.txt,.markdown" hidden>
           </div>
         </div>
-        <textarea id="paper-draft" spellcheck="false" autocomplete="off" aria-describedby="paper-help"></textarea>
-        <p class="hint" id="paper-help">保留 [S1] 来源和 [R1] 轮次标记。检查会核对原始汇总表和单独成行的改善值记录，其他表述仍需人工核实。</p>
+        <textarea id="paper-draft" spellcheck="false" autocomplete="off" maxlength="300000" aria-label="Markdown 正文" aria-describedby="paper-help"></textarea>
+        <article id="paper-reader" aria-label="稿件阅读预览" tabindex="0" hidden></article>
+        <div class="line editor-status"><small id="paper-position"></small><button class="quiet" id="paper-undo" hidden>撤销上次替换</button></div>
+        <p class="hint" id="paper-help">保留 [S1] 来源和 [R1] 轮次标记。检查覆盖原始汇总表及单独成行的改善值和样本记录，其他表述请人工核实。</p>
         <div class="line paper-tools">
           <span id="paper-state" role="status"></span>
           <button id="paper-audit" class="primary" aria-keyshortcuts="Meta+Enter Control+Enter"><svg><use href="#i-check"/></svg>重新检查</button>
@@ -413,7 +443,7 @@
         <p class="hint">模板用于下一步的 Studio 排版。包内的通用 LaTeX 草稿可用 XeLaTeX 编译。</p>
         <details id="paper-guide"><summary>查看模板说明</summary><p id="paper-note"></p></details>
         <details id="paper-payload"><summary id="paper-files-heading">包内文件</summary><ul id="paper-files"></ul>
-          <small>清单 SHA-256</small><code id="paper-sha"></code>
+          <div class="line"><small>清单 SHA-256</small><button class="quiet" id="copy-sha">复制摘要</button></div><code id="paper-sha"></code>
         </details>
       </section>
     </div>
@@ -433,6 +463,7 @@
             <p class="hint">已创建独立的本机项目。</p>
             <code id="paper-repo"></code>
             <button id="paper-start" class="wide primary"><svg><use href="#i-play"/></svg>确认派工</button>
+            <p id="review-access" class="hint"></p>
           </div>
         </div>
       </section>
@@ -449,8 +480,64 @@
  </section>
  <footer>Research Orchestra <span>模型任务仅用 ChatGPT 登录的 Codex。离线预览不消耗模型额度。</span></footer>
 </main>
+<template id="case-template">
+  <div class="case-browser">
+    <div class="case-tools">
+      <label class="case-search"><svg aria-hidden="true"><use href="#i-search"/></svg><input type="search" aria-label="搜索样本编号" placeholder="查找样本编号" autocomplete="off" maxlength="128"></label>
+      <select data-sort aria-label="样本排序">
+        <option value="original">原始顺序</option>
+        <option value="worst">变差最多优先</option>
+        <option value="best">改善最多优先</option>
+        <option value="id">按样本编号</option>
+      </select>
+      <div role="group" aria-label="展示方式" class="segments">
+        <button type="button" data-mode="plot" aria-pressed="true" title="配对图" aria-label="配对图"><svg><use href="#i-chart"/></svg></button>
+        <button type="button" data-mode="table" aria-pressed="false" title="逐例数值" aria-label="逐例数值"><svg><use href="#i-data"/></svg></button>
+      </div>
+    </div>
+    <div class="case-choice">
+      <div class="segments" role="group" aria-label="按改善方向筛选">
+        <button type="button" data-filter="all" aria-pressed="true">全部</button>
+        <button type="button" data-filter="better" aria-pressed="false">改善</button>
+        <button type="button" data-filter="same" aria-pressed="false">持平</button>
+        <button type="button" data-filter="worse" aria-pressed="false">变差</button>
+      </div>
+      <span data-status role="status"></span>
+    </div>
+    <div class="case-data"></div>
+    <div class="case-detail" hidden></div>
+    <div class="case-pages" hidden>
+      <button type="button" data-page="-1">上一页</button><small data-page-label></small><button type="button" data-page="1">下一页</button>
+    </div>
+  </div>
+</template>
+<dialog id="stage-dialog" aria-labelledby="stage-heading">
+  <div class="line"><h2 id="stage-heading"></h2><button class="icon" data-close aria-label="关闭"><svg><use href="#i-close"/></svg></button></div>
+  <p id="stage-meta" class="hint"></p>
+  <dl id="stage-list"></dl>
+  <h3>任务原文</h3>
+  <pre id="stage-prompt" tabindex="0"></pre>
+  <p class="hint">仅预览任务。创建本机研究和启动模型都需另行确认。</p>
+</dialog>
+<dialog id="archive-picker" aria-labelledby="archive-heading">
+  <div class="line"><h2 id="archive-heading">打开研究包 ZIP</h2><button class="icon" data-close aria-label="关闭"><svg><use href="#i-close"/></svg></button></div>
+  <p class="hint">在本机校验 9 个文件，复算逐例观测后恢复稿件与模板。仅支持工作台导出的 ZIP，最大 8 MiB。</p>
+  <label for="archive-pin">原包清单 SHA-256 <span class="hint">选填</span></label>
+  <input id="archive-pin" spellcheck="false" autocomplete="off" placeholder="粘贴 64 位摘要可核对指定版本">
+  <input type="file" id="archive-file" accept=".zip,application/zip" hidden>
+  <p class="error" id="archive-error" role="alert"></p>
+  <button class="drop" id="archive-choose"><svg><use href="#i-up"/></svg>选择或拖入研究包</button>
+  <p class="hint">文件校验无法证明作者身份。打开后按外部证据重新核稿，不会执行脚本或调用模型。</p>
+</dialog>
+<dialog id="case-dialog" aria-labelledby="case-heading">
+  <div class="line"><h2 id="case-heading">逐例观测</h2><button class="icon" data-close aria-label="关闭逐例观测"><svg><use href="#i-close"/></svg></button></div>
+  <p id="case-description" class="hint"></p>
+  <div class="legend" id="case-legend"><span>基线</span><span>方案观测值</span></div>
+  <div id="case-content"></div>
+  <p class="hint">点选样本可查看原始数值，并将可核对的记录插入正文。筛选不会改变整轮统计。</p>
+</dialog>
 <dialog id="command-palette" aria-label="搜索功能与命令">
-  <div class="command-query"><svg><use href="#i-search"/></svg><input id="command-input" type="search" role="combobox" aria-expanded="true" aria-controls="command-results" aria-autocomplete="list" aria-label="搜索功能与命令" autocomplete="off" placeholder="搜索页面或命令" autofocus><button class="quiet" type="button" data-close aria-label="关闭搜索">Esc</button></div>
+  <div class="command-query"><svg><use href="#i-search"/></svg><input id="command-input" type="search" role="combobox" aria-expanded="true" aria-controls="command-results" aria-autocomplete="list" aria-label="搜索功能与命令" autocomplete="off" placeholder="搜索页面或命令" autofocus><button class="quiet" type="button" data-close aria-label="Esc · 关闭搜索">Esc</button></div>
   <div id="command-results" role="listbox" aria-label="可用命令"></div>
   <small>↑ ↓ 选择　↵ 打开　Esc 关闭</small>
 </dialog>
@@ -477,6 +564,8 @@
 <dialog id="venue-browser" aria-labelledby="venue-title">
   <div class="line"><h2 id="venue-title">投稿模板</h2><button class="icon" data-close aria-label="关闭"><svg><use href="#i-close"/></svg></button></div>
   <p class="hint">选择模板即可用模拟数据预览写作要求。不会启动模型。</p>
+  <input id="venue-filter" type="search" aria-label="搜索投稿模板" placeholder="搜索期刊、会议或模板编号" autocomplete="off">
+  <small id="venue-matches" role="status"></small>
   <div id="venue-list"></div>
 </dialog>
 <dialog id="references" aria-labelledby="source-heading">

@@ -1,5 +1,10 @@
 // This tab owns a snapshot. Nothing from study design, other reports or the
 // clipboard is included unless the user explicitly transfers it.
+import { locale, onLanguageChange, t, ui } from "./i18n.js";
+import { dispatchAccess } from "./workflow.js";
+import { caseBrowser, caseLine } from "./cases.js";
+import { archivePicker, draftView } from "./reader.js";
+
 export const venues = {
   cvpr2025: "CVPR 2025",
   iclr2025: "ICLR 2025",
@@ -22,37 +27,98 @@ export const venues = {
   "math-modeling-mcm": "数学建模 · MCM",
 };
 
-function ledgerView(
-  { $, text, button, fmt, signed, trend, kindNames, toast, svg },
-) {
+export function venueName(id) {
+  const label = venues[id] ?? id;
+  if (id === "journal-chinese-gb7714") return t(label, "Chinese journal · GB/T 7714");
+  if (id.startsWith("math-modeling-")) return t(label, label.replace("数学建模", "Math modeling"));
+  return label;
+}
+
+function ledgerView(helpers, edit, repair) {
+  const { $, text, button, fmt, signed, trend, kindNames, toast, svg } = helpers;
+  let snapshot, selectedRound, selectedCases;
+  function browse(round, keep = false) {
+    const stats = snapshot.summary.rounds[round - 1];
+    const { unit, direction, metric } = snapshot.summary;
+    const dialog = $("case-dialog");
+    selectedRound = round;
+    $("case-heading").textContent = "[R" + round + "] " + stats.method;
+    $("case-description").textContent = metric + " · " + unit + " · " +
+      (direction === "minimize" ? ui("越低越好") : ui("越高越好")) + " · " +
+      t("平均改善值 ", "Mean gain ") + signed(stats.improvement) + " " + unit;
+    selectedCases = caseBrowser($("case-content"), helpers, {
+      observations: snapshot.observations[round - 1],
+      stats,
+      unit,
+      direction,
+      actionLabel: t("插入样本记录", "Insert sample"),
+      onSelect(row) {
+        dialog.close();
+        insert(caseLine(round, row, unit), true);
+      },
+    }, keep ? selectedCases : undefined);
+    if (!dialog.open) dialog.showModal();
+  }
+  function activate(id) {
+    if (id.startsWith("R")) browse(Number(id.slice(1)));
+    else {
+      const ref = document.getElementById("source-" + id);
+      ref?.focus();
+      ref?.scrollIntoView({ block: "center" });
+    }
+  }
   const editor = $("paper-draft");
   function find(mark) {
     const id = "[" + mark + "]";
     let from = editor.value.indexOf(id, editor.selectionEnd);
     if (from < 0) from = editor.value.indexOf(id);
-    editor.focus();
-    if (from < 0) return toast("当前正文没有 " + id + " 标记。");
+    edit();
+    if (from < 0) return toast(t("当前正文没有 " + id + " 标记。", "No " + id + " in this draft."));
     editor.setSelectionRange(from, from + id.length);
   }
-  function insert(value) {
+  function insert(value, standalone = false) {
     if (editor.readOnly) return;
     // Never replace selected draft text when inserting an evidence reference.
-    const pos = editor.selectionEnd;
-    editor.focus();
+    const draft = editor.value;
+    let pos = editor.selectionEnd;
+    const at = draft.lastIndexOf("\n", pos - 1) + 1;
+    const inTable = /^[ \t]*\|/.test(draft.slice(at));
+    const inClaim = /^\[R\d+\]\s+(case|improvement)\s*=/.test(draft.slice(at).trimStart());
+    if (standalone || inTable || inClaim) {
+      // Never split a paragraph, a paired table or another checkable line.
+      if (inTable) {
+        let end = draft.indexOf("\n", pos);
+        while (end !== -1 && /^[ \t]*\|/.test(draft.slice(end + 1))) {
+          end = draft.indexOf("\n", end + 1);
+        }
+        pos = end === -1 ? draft.length : end;
+      } else if (at !== pos || inClaim) {
+        const end = draft.indexOf("\n", pos);
+        pos = end === -1 ? draft.length : end;
+      }
+      value = (pos && draft[pos - 1] !== "\n" ? "\n" : "") + value + "\n";
+    }
+    if (editor.value.length + value.length > editor.maxLength) {
+      return toast(t("插入后将超过 30 万字符。", "This would exceed 300,000 characters."));
+    }
+    edit();
     editor.setRangeText(value, pos, pos, "end");
     editor.dispatchEvent(new Event("input"));
   }
   function jump(number) {
     const lines = editor.value.split("\n");
-    const start = number === 1
-      ? 0
-      : lines.slice(0, number - 1).join("\n").length + 1;
-    editor.focus();
+    const start = number === 1 ? 0 : lines.slice(0, number - 1).join("\n").length + 1;
+    edit();
     editor.setSelectionRange(start, start + (lines[number - 1]?.length || 0));
   }
   function marker(id) {
     const mark = button("[" + id + "]", () => find(id), "paper-mark");
-    mark.setAttribute("aria-label", "在正文中查找 " + id);
+    mark.setAttribute("aria-label", t("在正文中查找 ", "Find in draft ") + "[" + id + "]");
+    const count = snapshot.citations?.[id]?.length;
+    if (count) {
+      mark.title = t("核稿时所在行 ", "Lines at last check ") + snapshot.citations[id].join(", ");
+    }
+    if (id.startsWith("S")) mark.id = "source-" + id;
     return mark;
   }
   function roundView(row, unit) {
@@ -63,7 +129,7 @@ function ledgerView(
     const stat = text("div", "", "paper-value");
     stat.append(
       text("strong", signed(row.improvement), trend(row.improvement)),
-      text("span", unit + " 平均改善值"),
+      text("span", unit + t(" 平均改善值", " mean gain")),
     );
     const tally = text("div", "", "paper-tally");
     const distribution = svg("svg", {
@@ -94,21 +160,28 @@ function ledgerView(
     detail.append(
       text(
         "small",
-        "基线均值 " + fmt(row.baselineMean) + " → 方案均值 " +
+        t("基线均值 ", "Baseline ") + fmt(row.baselineMean) + t(" → 方案均值 ", " → Mean ") +
           fmt(row.candidateMean),
       ),
       text(
         "small",
-        row.pairs + " 对样本 · 改善 " + row.wins + " · 持平 " + row.ties +
-          " · 变差 " + row.losses,
+        t(
+          row.pairs + " 对样本 · 改善 " + row.wins + " · 持平 " + row.ties + " · 变差 " +
+            row.losses,
+          row.pairs + " pairs · " + row.wins + " better · " + row.ties + " tied · " + row.losses +
+            " worse",
+        ),
       ),
     );
     const claim = "[" + id + "] improvement=" + row.improvement + " " + unit;
-    const add = button("插入数值", () => insert("\n" + claim + "\n"), "quiet");
+    const add = button(t("插入数值", "Insert gain"), () => insert(claim, true), "quiet");
     add.title = claim;
-    add.setAttribute("aria-label", "插入数值 " + id + " 的改善值");
-    tally.append(detail, add);
-    block.append(head, stat, distribution, tally);
+    add.setAttribute("aria-label", t("插入数值 ", "Insert gain ") + id);
+    const inspect = button(t("逐例核对", "Inspect pairs"), () => browse(row.round), "case-open");
+    inspect.setAttribute("aria-label", inspect.textContent + " " + id);
+    inspect.prepend(helpers.icon("data"));
+    tally.append(inspect, add);
+    block.append(head, stat, distribution, detail, tally);
     return block;
   }
   function sourceView(source, index) {
@@ -116,49 +189,62 @@ function ledgerView(
     const block = text("div", "", "paper-record");
     const detail = text("div");
     detail.append(
-      text("strong", source.title || kindNames[source.kind] || source.kind),
+      text("strong", source.title || ui(kindNames[source.kind] || source.kind)),
       text("small", source.ref),
     );
-    const add = button("引用", () => insert("[" + id + "]"), "quiet");
-    add.setAttribute("aria-label", "插入引用 " + id);
+    const add = button(t("引用", "Cite"), () => insert("[" + id + "]"), "quiet");
+    add.setAttribute("aria-label", t("插入引用 ", "Cite ") + id);
     block.append(marker(id), detail, add);
     return block;
   }
   return {
-    render({ summary, sources }) {
+    activate,
+    render(data) {
+      snapshot = data;
+      const { summary, sources } = data;
       $("paper-metric").textContent = summary.metric + " · " + summary.unit +
-        (summary.direction === "minimize" ? " · 越低越好" : " · 越高越好");
+        " · " + (summary.direction === "minimize" ? ui("越低越好") : ui("越高越好"));
       $("paper-rounds").replaceChildren(
         ...summary.rounds.map((r) => roundView(r, summary.unit)),
       );
-      $("paper-source-heading").textContent = "来源 · " + sources.length;
+      if ($("case-dialog").open) browse(selectedRound, true);
+      $("paper-source-heading").textContent = ui("来源") + " · " + sources.length;
       $("paper-sources").replaceChildren(...sources.map(sourceView));
     },
     findings(issues) {
       const errors = issues.filter((i) => i.severity === "error").length;
       $("paper-verdict").className = issues.length ? "worse" : "local";
       $("paper-verdict").textContent = issues.length
-        ? errors + " 处错误 · " + (issues.length - errors) + " 条建议"
-        : "未发现问题";
+        ? t(
+          errors + " 处错误 · " + (issues.length - errors) + " 条建议",
+          errors + " errors · " + (issues.length - errors) + " suggestions",
+        )
+        : t("未发现问题", "No issues found");
       $("paper-issues").replaceChildren(
         ...(issues.length
           ? issues.map((i) => {
             const row = text("div", "", "paper-issue");
-            const name = i.severity === "error" ? "错误" : "建议";
+            const name = i.severity === "error" ? t("错误", "Error") : t("建议", "Note");
             row.append(
               text("strong", name, i.severity === "error" ? "worse" : ""),
             );
             row.append(
               i.line
-                ? button(i.message, () => jump(i.line), "quiet")
-                : text("p", i.message),
+                ? button(t(i.message, i.messageEn ?? i.message), () => jump(i.line), "quiet")
+                : text("p", t(i.message, i.messageEn ?? i.message)),
             );
+            if (i.replacement) {
+              row.append(button(t("对照并修正", "Compare & fix"), () => repair(i), "fix-claim"));
+            }
             return row;
           })
           : [
             text(
               "p",
-              "引用标记、结构化数值和措辞已检查。请另行核对论点与原始资料。",
+              t(
+                "引用标记、结构化数值和措辞已检查。请另行核对论点与原始资料。",
+                "Markers, structured data and wording checked. Verify claims against the original sources.",
+              ),
               "hint",
             ),
           ]),
@@ -174,14 +260,26 @@ function ledgerView(
           block.append(
             text(
               "small",
-              "第 " + (index + 1) + " 批" + (wave.length > 1 ? " · 并行" : ""),
+              t("第 " + (index + 1) + " 批", "Batch " + (index + 1)) +
+                (wave.length > 1 ? t(" · 并行", " · Parallel") : ""),
             ),
           );
           for (const id of wave) {
             const task = tasks.get(id);
             const details = text("details");
             details.append(
-              text("summary", task.title || id),
+              text(
+                "summary",
+                t(
+                  task.title || id,
+                  {
+                    metrics: "Check measurements and units",
+                    citations: "Check sources and evidence",
+                    language: "Review wording and claims",
+                    editor: "Summarize revisions",
+                  }[id] || id,
+                ),
+              ),
               text("p", task.prompt),
             );
             block.append(details);
@@ -204,24 +302,32 @@ function reviewActions({ $, api, confirmAction, download, toast }, state, run) {
     const snapshot = state.preview;
     if (!snapshot) return;
     if (snapshot.issues.some((i) => i.severity === "error")) {
-      toast("请先修复稿件中的错误并重新检查。");
+      toast(
+        t("请先修复稿件中的错误并重新检查。", "Fix the draft errors and check it again first."),
+      );
       return;
     }
     confirmAction(
-      "保存到 PaperOrchestra Studio？",
-      "将「" + snapshot.title +
-        "」的稿件、来源、实验记录和所选模板存入本机 Studio 项目库。相同版本会复用已有项目。不会覆盖旧稿，也不会启动模型。",
-      "保存项目",
+      t("保存到 PaperOrchestra Studio？", "Save to PaperOrchestra Studio?"),
+      t("将「", "Save “") + snapshot.title +
+        t(
+          "」的稿件、来源、实验记录和所选模板存入本机 Studio 项目库。相同版本会复用已有项目。不会覆盖旧稿，也不会启动模型。",
+          "” with the draft, sources, experimental log and template in the local Studio library. Identical versions reuse a project. Existing edits stay intact and no model runs.",
+        ),
+      t("保存项目", "Save project"),
       () =>
-        run("正在写入本机 Studio 项目库…", async () => {
+        run(t("正在写入本机 Studio 项目库…", "Saving to the local Studio library…"), async () => {
           if (snapshot !== state.preview) return;
           const project = await api("paper-project", state.payload);
           const message = project.reused
-            ? "此版本已在项目库中"
-            : "已保存到本机项目库";
+            ? t("此版本已在项目库中", "This version is already in your library")
+            : t("已保存到本机项目库", "Saved to your local library");
           $("paper-saved").textContent = message + " · " + project.title +
             " · " + project.projectId +
-            "。在 Studio 的项目列表中按标题查找，或用 po_projects 读取这个编号。";
+            t(
+              "。在 Studio 的项目列表中按标题查找，或用 po_projects 读取这个编号。",
+              ". Find the title in Studio or open the ID with po_projects.",
+            );
           $("paper-saved").hidden = false;
           state.modified = false;
           toast(message);
@@ -232,17 +338,23 @@ function reviewActions({ $, api, confirmAction, download, toast }, state, run) {
     const snapshot = state.preview;
     if (!snapshot) return;
     const warning = snapshot.issues.length
-      ? "仍有检查意见，继续写作前请先核对。\n"
+      ? t(
+        "仍有检查意见，继续写作前请先核对。\n",
+        "Review outstanding findings before continuing.\n",
+      )
       : "";
     confirmAction(
-      "导出研究包？",
+      t("导出研究包？", "Export study archive?"),
       warning +
-        "将导出稿件、来源、实验数据和模板信息。请在分享前核实内容及授权。\n清单 " +
+        t(
+          "将导出稿件、来源、实验数据和模板信息。请在分享前核实内容及授权。\n清单 ",
+          "Includes your manuscript, sources, experimental data and template information. Check the content and permissions before sharing.\nManifest ",
+        ) +
         snapshot.manifestSha256.slice(0, 12) + " · " + snapshot.files.length +
-        " 个文件",
-      "下载 ZIP",
+        t(" 个文件", " files"),
+      t("下载 ZIP", "Download ZIP"),
       () =>
-        run("正在校验并打包…", async (signal) => {
+        run(t("正在校验并打包…", "Verifying and packaging…"), async (signal) => {
           if (snapshot !== state.preview) return;
           const zip = await api("paper-bundle", state.payload, signal);
           if (signal.aborted) return;
@@ -250,7 +362,7 @@ function reviewActions({ $, api, confirmAction, download, toast }, state, run) {
             "research-" + snapshot.manifestSha256.slice(0, 12) + ".zip",
             zip,
           );
-          state.modified = false;
+          // A download request can still be cancelled in the native save panel.
         }),
     );
   };
@@ -258,11 +370,14 @@ function reviewActions({ $, api, confirmAction, download, toast }, state, run) {
     const snapshot = state.preview;
     if (!snapshot?.review) return;
     confirmAction(
-      "准备本机复核项目？",
-      "将稿件、来源和实验数据写入新的本机目录。请在派工前检查任务和资料。此步骤不调用模型。",
-      "创建本机项目",
+      t("准备本机复核项目？", "Prepare a local review?"),
+      t(
+        "将稿件、来源和实验数据写入新的本机目录。请在派工前检查任务和资料。此步骤不调用模型。",
+        "Write the draft, sources and observations to a new local directory. Check these materials and tasks before dispatch. No model will run.",
+      ),
+      t("创建本机项目", "Create local project"),
       () =>
-        run("正在准备独立复核项目…", async () => {
+        run(t("正在准备独立复核项目…", "Preparing a separate review project…"), async () => {
           if (snapshot !== state.preview) return;
           state.prepared = await api("paper-review", state.payload);
           $("paper-repo").textContent = state.prepared.repo;
@@ -278,13 +393,17 @@ function reviewActions({ $, api, confirmAction, download, toast }, state, run) {
       ...new Set(tasks.map((t) => t.engine || engine || "codex")),
     ];
     confirmAction(
-      "现在派工复核？",
-      tasks.length + " 个只读报告任务 · " + engines.join(" / ") + " · " +
-        (maxTokens ?? 50000).toLocaleString("zh-CN") + " Token 预算。\n" +
-        "稿件和研究资料将交给 Codex，使用你的 ChatGPT 账号额度。在途任务可超出预算。确认你有权提供这些资料。",
-      "启动复核",
+      t("现在派工复核？", "Start the review now?"),
+      tasks.length + t(" 个只读报告任务 · ", " read-only reporting tasks · ") +
+        engines.join(" / ") + " · " +
+        (maxTokens ?? 50000).toLocaleString("zh-CN") + t(" Token 预算。\n", " tokens budgeted.\n") +
+        t(
+          "稿件和研究资料将交给 Codex，使用你的 ChatGPT 账号额度。在途任务可超出预算。确认你有权提供这些资料。",
+          "Codex will receive the manuscript and study materials, using your ChatGPT allowance. Active tasks may exceed the budget. Confirm that you have permission to share the data.",
+        ),
+      t("启动复核", "Start review"),
       () =>
-        run("正在派工…", async () => {
+        run(t("正在派工…", "Dispatching…"), async () => {
           if (job !== state.prepared) return;
           state.prepared = null;
           $("paper-ready").hidden = true;
@@ -294,9 +413,14 @@ function reviewActions({ $, api, confirmAction, download, toast }, state, run) {
           });
           state.started = true;
           $("paper-dispatched").querySelector("span").textContent =
-            "已派工复核 · " + runId;
+            t("已派工复核 · ", "Review started · ") + runId;
           $("paper-dispatched").hidden = false;
-          toast("已提交复核任务，请在工人面板中查看。");
+          toast(
+            t(
+              "已提交复核任务，请在工人面板中查看。",
+              "Review submitted. See the worker panel for progress.",
+            ),
+          );
         }, false),
     );
   };
@@ -314,46 +438,58 @@ export function bindPaper(helpers) {
     readFile,
     hasComparison,
   } = helpers;
-  const ledger = ledgerView(helpers);
   const title = $("paper-title"),
     editor = $("paper-draft"),
     venue = $("paper-venue");
   const state = { modified: false };
-  let source, pending;
+  const draft = draftView(helpers, state);
+  const ledger = ledgerView(helpers, draft.edit, draft.repair);
+  let source, pending, originalPin, lastSnapshot, auth, expiryTimer, allowed = false;
+  archivePicker($, open);
 
   function controls() {
     const busy = !!pending;
     const ready = !!state.preview && !busy;
     $("paper-intro").hidden = !!source;
+    $("paper-reopen").disabled = busy || !allowed;
     $("paper-work").hidden = $("paper-actions").hidden = !source;
     for (
       const id of ["paper-demo", "paper-reset", "paper-import", "paper-load"]
     ) {
-      $(id).disabled = busy;
+      $(id).disabled = busy || !allowed;
     }
     for (
       const btn of $("paper-work").querySelectorAll(
-        ".paper-record .quiet, .paper-tally .quiet",
+        ".paper-record .quiet, .paper-tally button, .fix-claim, #paper-undo",
       )
     ) {
       btn.disabled = busy;
     }
-    $("to-paper").disabled = busy || !hasComparison();
-    $("report-paper").disabled = busy;
+    $("to-paper").disabled = !allowed || busy || !hasComparison();
+    $("report-paper").disabled = !allowed || busy;
     $("paper-save").disabled = busy || !editor.value.trim();
     $("paper-write").disabled = !ready;
     $("paper-write").title = ready
-      ? "使用你的 ChatGPT 登录生成写作建议"
-      : "请先重新检查稿件";
+      ? t("使用你的 ChatGPT 登录生成写作建议", "Use Codex with ChatGPT sign-in to suggest edits")
+      : t("请先重新检查稿件", "Check the current draft first");
     $("paper-audit").disabled = busy || !title.value.trim() ||
       !editor.value.trim();
     title.readOnly = editor.readOnly = venue.disabled = busy;
     $("paper-project").disabled = $("paper-bundle").disabled = !ready;
     $("paper-plan").disabled = $("paper-prepare").disabled = !ready;
     $("paper-prepare").hidden = !!state.prepared || !!state.started;
-    $("paper-start").disabled = !ready || !state.prepared;
-    $("paper-count").textContent = editor.value.length.toLocaleString("zh-CN") +
-      " 字符";
+    clearTimeout(expiryTimer);
+    const access = dispatchAccess(state.prepared, auth);
+    $("paper-start").disabled = !ready || access.disabled;
+    $("paper-start").hidden = !!access.expired;
+    $("review-access").textContent = state.prepared ? access.note : "";
+    if (state.prepared && access.expired) $("paper-prepare").hidden = false;
+    else if (state.prepared?.expiresAt) {
+      expiryTimer = setTimeout(controls, Math.max(1, state.prepared.expiresAt - Date.now() + 20));
+    }
+    $("paper-count").textContent = editor.value.length.toLocaleString(locale()) +
+      t(" 字符", " chars");
+    draft.position();
     $("paper-progress").textContent = pending?.label || "";
   }
 
@@ -377,6 +513,22 @@ export function bindPaper(helpers) {
     }
   }
 
+  function pendingText() {
+    $("paper-verdict").textContent = "";
+    $("paper-issues").replaceChildren(
+      text(
+        "p",
+        t(
+          "重新检查后可查看复核计划并导出研究包。",
+          "Check the draft again to see the review plan and export the archive.",
+        ),
+        "hint",
+      ),
+    );
+    $("paper-state").className = "hint";
+    $("paper-state").textContent = t("内容已更改，等待检查", "Edited · Check required");
+  }
+
   function invalidate() {
     state.preview = state.payload = state.prepared = null;
     state.started = false;
@@ -388,12 +540,7 @@ export function bindPaper(helpers) {
       $("paper-dispatched").hidden =
         true;
     $("paper-verdict").className = "";
-    $("paper-verdict").textContent = "";
-    $("paper-issues").replaceChildren(
-      text("p", "重新检查后可查看复核计划并导出研究包。", "hint"),
-    );
-    $("paper-state").className = "hint";
-    $("paper-state").textContent = "内容已更改，等待检查";
+    pendingText();
     $("paper-error").textContent = "";
   }
 
@@ -407,81 +554,150 @@ export function bindPaper(helpers) {
       manifestSha256: snapshot.manifestSha256,
       confirm: true,
     };
-    $("paper-origin").textContent = {
-      table: "数据分析 · 导入快照",
-      demo: "示例 · 模拟数据",
-      reviewed: "复核记录 · " + source.head?.slice(0, 12),
-      evidence: "证据 JSON · 导入快照",
-    }[snapshot.kind];
-    $("paper-lineage").textContent = {
-      table: "此副本保留导入时的数值，未独立复现。更新表格后请重新导入。",
-      demo: "模拟结果仅用于演示，不能据此判断真实表现。",
-      reviewed: "运行 " + source.runId +
-        " 的复核仅适用于原始版本。修改后请另行复核。",
-      evidence: "已复算导入的数值。来源和复核记录仍需独立核实。",
-    }[snapshot.kind];
+    lastSnapshot = snapshot;
+    $("paper-receipt").hidden = !originalPin;
+    $("paper-original-sha").textContent = originalPin || "";
     title.value = snapshot.goal ?? request.goal ?? snapshot.title;
     if (editor.value !== snapshot.draft) editor.value = snapshot.draft;
     venue.value = snapshot.venue;
     $("paper-guide").hidden = !snapshot.venueNote;
     $("paper-note").textContent = snapshot.venueNote;
     $("paper-payload").hidden = false;
-    $("paper-files-heading").textContent = "包内文件 · " +
-      snapshot.files.length;
     $("paper-files").replaceChildren(
       ...snapshot.files.map((name) => text("li", name)),
     );
     $("paper-sha").textContent = snapshot.manifestSha256;
+    renderLabels();
+  }
+
+  function renderLabels() {
+    const snapshot = lastSnapshot;
+    if (!snapshot) return;
+    $("paper-origin").textContent = {
+      table: t("数据分析 · 导入快照", "Analysis snapshot"),
+      demo: t("示例 · 模拟数据", "Simulated example"),
+      reviewed: t("复核记录 · ", "Reviewed · ") + source.head?.slice(0, 12),
+      evidence: originalPin
+        ? t("研究包 · 导入快照", "Imported archive")
+        : t("证据 JSON · 导入快照", "Imported JSON"),
+    }[snapshot.kind];
+    $("paper-lineage").textContent = {
+      table: t(
+        "此副本保留导入时的数值，未独立复现。更新表格后请重新导入。",
+        "This snapshot is not independently reproduced. Reimport it after changing the table.",
+      ),
+      demo: t(
+        "模拟结果仅用于演示，不能据此判断真实表现。",
+        "These simulated results do not measure real-world performance.",
+      ),
+      reviewed: t(
+        "运行 " + source.runId + " 的复核仅适用于原始版本。修改后请另行复核。",
+        "Review of " + source.runId + " applies to the original only. Review edits separately.",
+      ),
+      evidence: t(
+        "已复算导入的数值。来源和复核记录仍需独立核实。",
+        "Imported numbers recomputed. Check sources and review history independently.",
+      ),
+    }[snapshot.kind];
+    ledger.render(snapshot);
+    draft.bind(snapshot, ledger.activate);
+    if (!state.preview) return pendingText();
+    $("paper-files-heading").textContent = ui("包内文件") + " · " + snapshot.files.length;
     $("paper-state").className = snapshot.issues.length ? "worse" : "local";
     $("paper-state").textContent = snapshot.issues.length
-      ? "请核对 " + snapshot.issues.length + " 条检查意见"
-      : "当前版本已检查";
-    ledger.render(snapshot);
+      ? t(
+        "请核对 " + snapshot.issues.length + " 条检查意见",
+        snapshot.issues.length + " findings to review",
+      )
+      : t("当前版本已检查", "Current version checked");
     ledger.findings(snapshot.issues);
     ledger.plan(snapshot.review);
   }
+  onLanguageChange(() => {
+    for (const option of venue.options) option.textContent = venueName(option.value);
+    renderLabels();
+    controls();
+  });
+  $("copy-sha").onclick = async () => {
+    if (!state.preview) return;
+    try {
+      await navigator.clipboard.writeText(state.preview.manifestSha256);
+      toast(t("已复制清单摘要。", "Manifest hash copied."));
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents($("paper-sha"));
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      toast(
+        t("已选中摘要，请按 ⌘ C 或 Ctrl C 复制。", "Hash selected. Press ⌘ C or Ctrl C to copy."),
+      );
+    }
+  };
 
   function replace(action) {
     if (pending) return;
     if (state.modified) {
       confirmAction(
-        "替换编辑中的稿件？",
-        "当前改动只保留在本页。请先保存稿件或导出研究包。",
-        "替换稿件",
+        t("替换编辑中的稿件？", "Replace your draft?"),
+        t(
+          "当前改动只保留在本页。请先保存稿件或导出研究包。",
+          "Your edits may only exist on this page. Save a copy or export an archive first.",
+        ),
+        t("替换稿件", "Replace draft"),
         action,
       );
     } else action();
   }
 
-  function open(input, file) {
+  function open(input, file, archive) {
     replace(() => {
       selectTab("paper");
       $("paper-heading").focus();
-      return run("正在复算数据并检查稿件…", async (signal) => {
-        if (file) {
-          const contents = await readFile(file);
-          if (signal.aborted) return;
-          try {
-            input = { source: "evidence", evidence: JSON.parse(contents) };
-          } catch {
-            throw new Error("请上传数据分析或研究包中的 evidence.json。");
+      return run(
+        t("正在复算数据并检查稿件…", "Recomputing data and checking the draft…"),
+        async (signal) => {
+          let pin;
+          if (archive) {
+            const result = await api("paper-reopen", file, signal, archive.pin);
+            if (signal.aborted) return;
+            input = result.request;
+            pin = result.originalManifestSha256;
+          } else if (file) {
+            const contents = await readFile(file);
+            if (signal.aborted) return;
+            try {
+              input = { source: "evidence", evidence: JSON.parse(contents) };
+            } catch {
+              throw new Error(
+                t(
+                  "请上传数据分析或研究包中的 evidence.json。",
+                  "Select evidence.json from Data analysis or a study archive.",
+                ),
+              );
+            }
           }
-        }
-        const catalog = await api("paper-venues", {}, signal);
-        if (signal.aborted) return;
-        const request = {
-          ...input,
-          venue: input.venue ?? catalog.defaultVenue,
-        };
-        const snapshot = await api("paper", request, signal);
-        if (signal.aborted) return;
-        venue.replaceChildren(
-          ...catalog.venues.map((v) => new Option(venues[v] ?? v, v)),
-        );
-        source = input;
-        state.modified = false;
-        show(snapshot, request);
-      });
+          const catalog = await api("paper-venues", {}, signal);
+          if (signal.aborted) return;
+          // Freeze generated text in its initial language. A UI change must
+          // never change a checked version or silently translate a manuscript.
+          input = { ...input, language: locale() };
+          const request = {
+            ...input,
+            venue: input.venue ?? catalog.defaultVenue,
+          };
+          const snapshot = await api("paper", request, signal);
+          if (signal.aborted) return;
+          venue.replaceChildren(
+            ...catalog.venues.map((v) => new Option(venueName(v), v)),
+          );
+          source = input;
+          originalPin = pin;
+          $("paper-receipt").open = false;
+          draft.reset();
+          state.modified = false;
+          show(snapshot, request);
+        },
+      );
     });
   }
 
@@ -498,21 +714,27 @@ export function bindPaper(helpers) {
     target.value = "";
     if (!file) return;
     confirmAction(
-      "导入文稿？",
-      "将用选定文件替换当前正文，保留实验记录和投稿模板。请重新检查引用和数值。",
-      "替换正文",
+      t("导入文稿？", "Import draft?"),
+      t(
+        "将用选定文件替换当前正文，保留实验记录和投稿模板。请重新检查引用和数值。",
+        "Replace the current draft with the selected file. Your evidence and template stay unchanged. Check citations and numbers again.",
+      ),
+      t("替换正文", "Replace text"),
       () =>
-        run("正在读取文稿…", async (signal) => {
+        run(t("正在读取文稿…", "Reading draft…"), async (signal) => {
           const content = await readFile(file);
           if (signal.aborted) return;
           if (
             !content.trim() || content.includes("\0") || content.length > 300000
           ) {
-            throw new Error("请提供最多 30 万字符的非空 UTF-8 文稿。");
+            throw new Error(
+              t(
+                "请提供最多 30 万字符的非空 UTF-8 文稿。",
+                "Choose a nonempty UTF-8 draft with up to 300,000 characters.",
+              ),
+            );
           }
-          editor.value = content;
-          editor.dispatchEvent(new Event("input"));
-          editor.focus();
+          draft.replaceDraft(content);
         }),
     );
   };
@@ -520,7 +742,10 @@ export function bindPaper(helpers) {
   $("paper-history").onclick = () => selectTab("history");
   $("paper-reset").onclick = () =>
     replace(() => {
-      source = null;
+      originalPin = source = lastSnapshot = null;
+      draft.reset();
+      $("paper-original-sha").textContent = "";
+      $("case-content").replaceChildren();
       state.modified = false;
       invalidate();
       title.value = editor.value = "";
@@ -536,44 +761,56 @@ export function bindPaper(helpers) {
     });
   }
   $("paper-audit").onclick = () =>
-    run("正在核对引用、数值和措辞…", async (signal) => {
-      const request = {
-        ...source,
-        goal: title.value.trim(),
-        draft: editor.value,
-        venue: venue.value,
-      };
-      invalidate();
-      const snapshot = await api("paper", request, signal);
-      if (!signal.aborted) show(snapshot, request);
-    });
+    run(
+      t("正在核对引用、数值和措辞…", "Checking citations, numbers and wording…"),
+      async (signal) => {
+        const request = {
+          ...source,
+          goal: title.value.trim(),
+          draft: editor.value,
+          venue: venue.value,
+        };
+        invalidate();
+        const snapshot = await api("paper", request, signal);
+        if (!signal.aborted) show(snapshot, request);
+      },
+    );
   $("paper-write").onclick = () => {
     const snapshot = state.preview;
     if (!snapshot) return;
     if (snapshot.issues.some((i) => i.severity === "error")) {
-      toast("请先修正核稿错误，再使用 Codex 写作。");
+      toast(
+        t(
+          "请先修正核稿错误，再使用 Codex 写作。",
+          "Resolve draft errors before using Codex writing.",
+        ),
+      );
       return;
     }
     confirmAction(
-      "用 ChatGPT 订阅生成写作建议？",
-      "将主题、当前正文、模板要求、来源标题和汇总数据发给 OpenAI。会占用账号额度。原稿会保留，待你决定是否采用。",
-      "生成建议",
+      t("用 ChatGPT 订阅生成写作建议？", "Use your ChatGPT plan for writing suggestions?"),
+      t(
+        "将主题、当前正文、模板要求、来源标题和汇总数据发给 OpenAI。会占用账号额度。原稿会保留，待你决定是否采用。",
+        "Send the topic, draft, venue requirements, source titles and summary data to OpenAI. This uses your plan allowance. The original stays intact until you apply the suggestion.",
+      ),
+      t("生成建议", "Suggest edits"),
       () =>
-        run("Codex 正在撰写建议…", async () => {
+        run(t("Codex 正在撰写建议…", "Codex is preparing suggestions…"), async () => {
           if (snapshot !== state.preview) return;
           const result = await api("paper-draft", state.payload);
           if (snapshot !== state.preview) return;
           $("writing-text").textContent = result.draft;
-          $("writing-note").textContent = "自动检查发现 " +
-            result.issues.length + " 条意见。请自行核对结论、数值和文献。";
-          $("writing-download").onclick = () =>
-            download("codex-draft.md", result.draft);
+          $("writing-note").textContent = t("自动检查发现 ", "Automatic checks found ") +
+            result.issues.length +
+            t(
+              " 条意见。请自行核对结论、数值和文献。",
+              " findings. Verify the conclusions, numbers and references.",
+            );
+          $("writing-download").onclick = () => download("codex-draft.md", result.draft);
           $("writing-apply").onclick = () => {
             $("writing-result").close();
             if (snapshot !== state.preview) return;
-            editor.value = result.draft;
-            editor.dispatchEvent(new Event("input"));
-            $("paper-audit").click();
+            if (draft.replaceDraft(result.draft)) $("paper-audit").click();
           };
           $("writing-result").showModal();
         }, false),
@@ -595,6 +832,11 @@ export function bindPaper(helpers) {
   reviewActions(helpers, state, run);
   return {
     open,
+    setAccess(granted, subscription) {
+      auth = subscription;
+      allowed = granted;
+      controls();
+    },
     hide() {
       if (!pending?.cancellable) return;
       pending.aborter.abort();

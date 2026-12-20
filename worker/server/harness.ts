@@ -2035,7 +2035,12 @@ export async function studyStatus(runId: string) {
 
 export function studyRuns() {
   return [...runs.values()].filter((r) => r.study && !r.cleaned).sort((a, b) => b.createdAt - a.createdAt).slice(0, 40)
-    .map((r) => ({ id: r.id, createdAt: r.createdAt, rounds: r.study!.rounds, ready: studyProgress(r).ready }));
+    .map((r) => {
+      const { ready, stages, stale } = studyProgress(r);
+      const active = stages.some((s) => !TERMINAL.has(s.state) && s.state !== "blocked");
+      const completed = stages.filter((s) => s.state === "done" && !stale.includes(s.id) && (!s.verdict || s.verdict === "PASS")).length;
+      return { id: r.id, createdAt: r.createdAt, rounds: r.study!.rounds, ready, active, completed, total: stages.length };
+    });
 }
 
 export async function studyReport(runId: string) {

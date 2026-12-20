@@ -5,6 +5,19 @@ private let appName = "Research Orchestra"
 private let smokeTest = CommandLine.arguments.contains("--smoke-test")
 private let codexCLI = Bundle.main.resourceURL?.appendingPathComponent("runtime/codex-cli/bin/codex")
 
+private enum InterfaceLanguage: String {
+    case chinese = "zh-CN", english = "en"
+    static let preference = "ResearchOrchestraLanguage"
+    static var current: InterfaceLanguage = {
+        guard !smokeTest, let saved = UserDefaults.standard.string(forKey: preference) else { return .chinese }
+        return InterfaceLanguage(rawValue: saved) ?? .chinese
+    }()
+}
+
+private func localized(_ zh: String, _ en: String) -> String {
+    InterfaceLanguage.current == .english ? en : zh
+}
+
 private func stopChild(_ child: Process, gracePeriod: TimeInterval = 5) {
     guard child.isRunning else { return }
     child.terminate()
@@ -30,7 +43,7 @@ private final class StudioService {
     private(set) var temporaryHome: URL?
 
     func start(ready: @escaping (URL) -> Void, failed: @escaping (String) -> Void) {
-        guard let resources = Bundle.main.resourceURL else { return failed("找不到应用资源。") }
+        guard let resources = Bundle.main.resourceURL else { return failed(localized("找不到应用资源。", "Application resources could not be located.")) }
         let runtime = resources.appendingPathComponent("runtime")
         let project = resources.appendingPathComponent("orchestra")
         let deno = runtime.appendingPathComponent("deno")
@@ -39,7 +52,7 @@ private final class StudioService {
         let files = FileManager.default
         guard files.isExecutableFile(atPath: deno.path), files.isExecutableFile(atPath: python.path),
               files.isReadableFile(atPath: main.path) else {
-            return failed("应用资源不完整。请重新下载并打开完整的应用。")
+            return failed(localized("应用资源不完整。请重新下载并打开完整的应用。", "The app is incomplete. Download the full app and try again."))
         }
 
         var env = ProcessInfo.processInfo.environment
@@ -48,7 +61,7 @@ private final class StudioService {
             let home = files.temporaryDirectory.appendingPathComponent("orchestra-test-" + UUID().uuidString)
             do {
                 try files.createDirectory(at: home, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-            } catch { return failed("无法建立测试目录。") }
+            } catch { return failed(localized("无法建立测试目录。", "Could not create an isolated test directory.")) }
             temporaryHome = home
             env = ["HOME": home.path, "TMPDIR": home.path, "DENO_DIR": home.appendingPathComponent("deno").path,
                    "DS_WORKERS_HOME": home.appendingPathComponent("studies").path,
@@ -87,7 +100,7 @@ private final class StudioService {
         child.terminationHandler = { [weak self] _ in
             DispatchQueue.main.async { [weak self] in
                 guard let self, !self.stopping else { return }
-                failed(self.session == nil ? "工作台服务未能启动。请检查安装文件和本机数据目录权限。" : "本机工作台连接已中断。")
+                failed(self.session == nil ? localized("工作台服务未能启动。请检查安装文件和本机数据目录权限。", "The workbench failed to start. Check the installation and local data directory permissions.") : localized("本机工作台连接已中断。", "The local workbench disconnected."))
             }
         }
         output.fileHandleForReading.readabilityHandler = { [weak self] handle in
@@ -96,7 +109,7 @@ private final class StudioService {
             DispatchQueue.main.async { [weak self] in
                 guard let self, !self.stopping, self.session == nil else { return }
                 self.handshake.append(data)
-                if self.handshake.count > 8192 { return failed("服务返回了无效的启动信息。") }
+                if self.handshake.count > 8192 { return failed(localized("服务返回了无效的启动信息。", "The service returned invalid startup information.")) }
                 guard let lineEnd = self.handshake.firstIndex(of: 10) else { return }
                 let line = String(decoding: self.handshake.prefix(upTo: lineEnd), as: UTF8.self)
                 self.handshake.removeAll()
@@ -106,15 +119,15 @@ private final class StudioService {
                       url.user == nil, url.password == nil, url.query == nil,
                       let hash = url.fragment, hash.hasPrefix("session="),
                       UUID(uuidString: String(hash.dropFirst(8))) != nil else {
-                    return failed("无法确认本机工作台地址。")
+                    return failed(localized("无法确认本机工作台地址。", "Could not confirm the local workbench address."))
                 }
                 self.session = url
                 ready(url)
             }
         }
-        do { try child.run() } catch { return failed("无法启动内置运行环境。请检查应用是否完整。") }
+        do { try child.run() } catch { return failed(localized("无法启动内置运行环境。请检查应用是否完整。", "Could not start the bundled runtime. Verify the app installation.")) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in
-            if let self, !self.stopping, self.session == nil { failed("本机工作台启动超时。") }
+            if let self, !self.stopping, self.session == nil { failed(localized("本机工作台启动超时。", "The local workbench timed out during startup.")) }
         }
     }
 
@@ -133,6 +146,17 @@ private final class StudioService {
     }
 }
 
+// The only JS-to-native message is a two-value UI preference. Neither file
+// operations, sign-in nor model calls are exposed to page scripts.
+private final class LanguageHandler: NSObject, WKScriptMessageHandler {
+    weak var owner: Desktop?
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, let origin = message.frameInfo.request.url,
+              let value = message.body as? String, let language = InterfaceLanguage(rawValue: value) else { return }
+        owner?.changeLanguage(language, from: origin)
+    }
+}
+
 private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
                              WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     private var service = StudioService()
@@ -145,8 +169,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
     private var signals: [DispatchSourceSignal] = []
     private var smokeExported = false
     private var files: [ObjectIdentifier: (URL, String)] = [:]
-    private let pages = [("概览", "home"), ("研究设计", "design"), ("数据分析", "compare"),
-                         ("数学研究", "math"), ("运行与稿件", "history"), ("论文工作室", "paper")]
+    private var pages: [(String, String)] { [(localized("概览", "Overview"), "home"), (localized("研究设计", "Study design"), "design"), (localized("数据分析", "Data analysis"), "compare"),
+                         (localized("数学研究", "Mathematics"), "math"), (localized("运行与稿件", "Runs & drafts"), "history"), (localized("论文工作室", "Paper studio"), "paper")] }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installMenus()
@@ -164,7 +188,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
         mark.heightAnchor.constraint(equalToConstant: 110).isActive = true
         let name = NSTextField(labelWithString: appName)
         name.font = .systemFont(ofSize: 22, weight: .semibold)
-        let status = NSTextField(labelWithString: "正在启动本机工作台…")
+        let status = NSTextField(labelWithString: localized("正在启动本机工作台…", "Starting your local workbench…"))
         status.textColor = .secondaryLabelColor
         for view in [mark, name, status] { splash.addArrangedSubview(view) }
         splash.translatesAutoresizingMaskIntoConstraints = false
@@ -199,7 +223,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
         }, failed: { [weak self] message in self?.showFailure(message) })
         if smokeTest {
             DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak self] in
-                self?.showFailure("WebKit 离线检查超时。")
+                self?.showFailure(localized("WebKit 离线检查超时。", "WebKit offline check timed out."))
             }
         }
     }
@@ -207,11 +231,46 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
     private func makeView() -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
+        let handler = LanguageHandler()
+        handler.owner = self
+        config.userContentController.add(handler, name: "orchestraLanguage")
+        configureLanguage(config.userContentController)
         let view = WKWebView(frame: .zero, configuration: config)
         view.uiDelegate = self
         view.navigationDelegate = self
         view.allowsBackForwardNavigationGestures = false
         return view
+    }
+
+    private func configureLanguage(_ scripts: WKUserContentController) {
+        scripts.removeAllUserScripts()
+        let code = "globalThis.orchestraLocale = '\(InterfaceLanguage.current.rawValue)'"
+        scripts.addUserScript(WKUserScript(source: code, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    }
+
+    fileprivate func changeLanguage(_ language: InterfaceLanguage, from url: URL) {
+        guard service.isLocal(url), ["/studio", "/"].contains(url.path) else { return }
+        useLanguage(language)
+    }
+
+    @objc private func toggleLanguage() {
+        useLanguage(InterfaceLanguage.current == .english ? .chinese : .english)
+    }
+
+    private func useLanguage(_ language: InterfaceLanguage) {
+        guard language != InterfaceLanguage.current else { return }
+        InterfaceLanguage.current = language
+        if !smokeTest { UserDefaults.standard.set(language.rawValue, forKey: InterfaceLanguage.preference) }
+        installMenus()
+        setLoginTask(loginTask)
+        panel?.title = localized("工人面板 · ", "Worker panel · ") + appName
+        for view in [studio, panel?.contentView as? WKWebView].compactMap({ $0 }) {
+            configureLanguage(view.configuration.userContentController)
+            view.evaluateJavaScript("""
+                globalThis.orchestraLocale = '\(language.rawValue)';
+                window.dispatchEvent(new CustomEvent("orchestra-native-locale", {detail: globalThis.orchestraLocale}));
+                """)
+        }
     }
 
     private func window(title: String, view: WKWebView, size: NSSize) -> NSWindow {
@@ -234,7 +293,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
         guard let session = service.session, !failed else { return }
         if panel == nil {
             let list = makeView()
-            panel = window(title: "工人面板 · " + appName, view: list, size: NSSize(width: 1100, height: 810))
+            panel = window(title: localized("工人面板 · ", "Worker panel · ") + appName, view: list, size: NSSize(width: 1100, height: 810))
             if let url = URL(string: "/", relativeTo: session)?.absoluteURL { list.load(URLRequest(url: url)) }
         }
         if !smokeTest { panel?.makeKeyAndOrderFront(nil) }
@@ -260,10 +319,10 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if !smokeTest && !failed && service.session != nil {
             let alert = NSAlert()
-            alert.messageText = "退出 Research Orchestra？"
-            alert.informativeText = "退出将停止本次打开的工作台和它启动的任务，未保存的编辑会丢失。关闭窗口可以保留当前会话。"
-            alert.addButton(withTitle: "取消")
-            alert.addButton(withTitle: "退出")
+            alert.messageText = localized("退出 Research Orchestra？", "Quit Research Orchestra?")
+            alert.informativeText = localized("退出将停止本次打开的工作台和它启动的任务，未保存的编辑会丢失。关闭窗口可以保留当前会话。", "Quitting stops the workbench and its tasks. Unsaved edits will be lost. Close the window to keep your session running.")
+            alert.addButton(withTitle: localized("取消", "Cancel"))
+            alert.addButton(withTitle: localized("退出", "Quit"))
             if alert.runModal() != .alertSecondButtonReturn { return .terminateCancel }
         }
         return .terminateNow
@@ -284,9 +343,9 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
         if smokeTest { return finishSmoke(false, text) }
         let alert = NSAlert()
         alert.messageText = text
-        alert.informativeText = "重新启动本机服务会重载工作台并停止其任务。如需保留未保存的内容，请先复制到安全位置，再从“工作台”菜单重新连接。"
-        alert.addButton(withTitle: "稍后")
-        alert.addButton(withTitle: "重新启动")
+        alert.informativeText = localized("重新启动本机服务会重载工作台并停止其任务。如需保留未保存的内容，请先复制到安全位置，再从“工作台”菜单重新连接。", "Restarting reloads the workbench and stops its tasks. Copy unsaved edits to a safe location first, then reconnect from the Workbench menu.")
+        alert.addButton(withTitle: localized("稍后", "Later"))
+        alert.addButton(withTitle: localized("重新启动", "Restart"))
         if alert.runModal() == .alertSecondButtonReturn { reconnect() }
     }
 
@@ -328,6 +387,15 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
             byID('recipe-paper').click();
             if (!await until(() => !byID('paper-bundle').disabled && !byID('paper-work').hidden)) return 'preview';
             if (!byID('paper-draft').value.includes('3000') || byID('paper-venue').options.length < 1) return 'draft';
+            const draft = byID('paper-draft').value, digest = byID('paper-sha').textContent;
+            document.querySelector('[data-language]').click();
+            if (!await until(() => window.orchestraLocale === 'en')) return 'native preference';
+            if (byID('paper-heading').textContent !== 'Paper studio' || byID('paper-draft').value !== draft ||
+                byID('paper-sha').textContent !== digest) return 'language switch';
+            byID('paper-read').click();
+            byID('paper-reader').querySelector('.reader-ref')?.click();
+            if (!byID('case-dialog').open || byID('case-dialog').querySelectorAll('[data-case]').length !== 6) return 'case index';
+            byID('case-dialog').close();
             return 'ready';
             """
         studio.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { [weak self] result in
@@ -336,6 +404,11 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
                 let stage: String
                 if case .success(let value) = result { stage = value as? String ?? "unknown" } else { stage = "webview" }
                 return self.finishSmoke(false, "Offline check stopped at " + stage)
+            }
+            guard InterfaceLanguage.current == .english, NSApp.mainMenu?.items.contains(where: {
+                $0.submenu?.title == "Workbench"
+            }) == true else {
+                return self.finishSmoke(false, "Native menu language")
             }
             self.studio.evaluateJavaScript("""
                 document.getElementById('paper-bundle').click();
@@ -380,8 +453,23 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         if webView !== studio {
             if smokeTest && smokeExported {
-                webView.evaluateJavaScript("!!document.querySelector('#connection-mode')") { [weak self] result, _ in
-                    self?.finishSmoke(result as? Bool == true, "WebKit, paired analysis, Studio template preview, ZIP download and worker panel")
+                webView.callAsyncJavaScript("""
+                    for (let n = 0; n < 50; n++) {
+                        if (document.querySelector('#connection-mode') &&
+                            document.documentElement.lang === 'en' &&
+                            document.querySelector('h1')?.textContent === 'Worker panel') return 'ready';
+                        await new Promise(r => setTimeout(r, 100));
+                    }
+                    return [document.readyState, document.documentElement.lang, window.orchestraLocale,
+                            document.querySelector('h1')?.textContent, Boolean(document.querySelector('#connection-mode'))].join(' / ');
+                    """, arguments: [:], in: nil, in: .page) { [weak self] result in
+                    guard case .success(let status) = result else {
+                        return self?.finishSmoke(false, "Worker panel script") ?? ()
+                    }
+                    guard status as? String == "ready" else {
+                        return self?.finishSmoke(false, "Worker panel · " + String(describing: status)) ?? ()
+                    }
+                    self?.finishSmoke(true, "WebKit, bilingual menus and worker panel, observation index, ZIP export and verified reopen")
                 }
             }
             return
@@ -392,12 +480,12 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         if (error as NSError).code != NSURLErrorCancelled, webView === studio {
-            showFailure("无法连接到本机工作台。")
+            showFailure(localized("无法连接到本机工作台。", "Could not connect to the local workbench."))
         }
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        if webView === studio { showFailure("工作台页面已停止响应。") }
+        if webView === studio { showFailure(localized("工作台页面已停止响应。", "The workbench stopped responding.")) }
         else { panel?.close() }
     }
 
@@ -428,8 +516,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
         guard !smokeTest else { return completionHandler(false) }
         let alert = NSAlert()
         alert.messageText = message
-        alert.addButton(withTitle: "取消")
-        alert.addButton(withTitle: "确认")
+        alert.addButton(withTitle: localized("取消", "Cancel"))
+        alert.addButton(withTitle: localized("确认", "Confirm"))
         completionHandler(alert.runModal() == .alertSecondButtonReturn)
     }
 
@@ -463,8 +551,31 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
                   data.range(of: Data("data/manuscript.tex".utf8)) != nil else {
                 return finishSmoke(false, "Invalid ZIP download")
             }
-            smokeExported = true
-            studio.evaluateJavaScript("document.querySelector('.worker-link').click()")
+            // Exercise the same file-input boundary as the native picker using
+            // the just-downloaded example. No filesystem path enters the page.
+            studio.callAsyncJavaScript("""
+                const byID = id => document.getElementById(id);
+                const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
+                const transfer = new DataTransfer();
+                transfer.items.add(new File([bytes], 'study.zip', { type: 'application/zip' }));
+                byID('paper-reopen').click();
+                byID('archive-pin').value = byID('paper-sha').textContent;
+                byID('archive-file').files = transfer.files;
+                byID('archive-file').dispatchEvent(new Event('change'));
+                for (let n = 0; n < 100; n++) {
+                    if (!byID('paper-receipt').hidden && !byID('paper-bundle').disabled &&
+                        byID('paper-original-sha').textContent === byID('archive-pin').value) return true;
+                    await new Promise(r => setTimeout(r, 100));
+                }
+                return false;
+                """, arguments: ["encoded": data.base64EncodedString()], in: nil, in: .page) { [weak self] result in
+                guard let self else { return }
+                guard case .success(let ready) = result, ready as? Bool == true else {
+                    return self.finishSmoke(false, "Reopening the checked archive")
+                }
+                self.smokeExported = true
+                self.studio.evaluateJavaScript("document.querySelector('.worker-link').click()")
+            }
             return
         }
         let save = NSSavePanel()
@@ -487,8 +598,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
     private func exportProblem() {
         if smokeTest { return finishSmoke(false, "download") }
         let alert = NSAlert()
-        alert.messageText = "无法导出文件"
-        alert.informativeText = "请检查目标目录和磁盘空间，再试一次。"
+        alert.messageText = localized("无法导出文件", "Could not export file")
+        alert.informativeText = localized("请检查目标目录和磁盘空间，再试一次。", "Check the destination and available disk space, then try again.")
         alert.runModal()
     }
 
@@ -502,13 +613,13 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
             return
         }
         guard let cli = codexCLI, FileManager.default.isExecutableFile(atPath: cli.path) else {
-            return loginNotice("找不到内置 Codex", "请检查应用是否完整，或重新下载应用。")
+            return loginNotice(localized("找不到内置 Codex", "Bundled Codex not found"), localized("请检查应用是否完整，或重新下载应用。", "Verify the installation or download the app again."))
         }
         let confirm = NSAlert()
-        confirm.messageText = "在浏览器中登录 ChatGPT？"
-        confirm.informativeText = "本应用与本机 Codex CLI 共用登录状态。如果你当前使用 API Key 或其他账号，继续登录可能替换该登录状态。已使用 ChatGPT 登录时无需重复操作。"
-        confirm.addButton(withTitle: "取消")
-        confirm.addButton(withTitle: "继续登录")
+        confirm.messageText = localized("在浏览器中登录 ChatGPT？", "Sign in to ChatGPT in your browser?")
+        confirm.informativeText = localized("本应用与本机 Codex CLI 共用登录状态。如果你当前使用 API Key 或其他账号，继续登录可能替换该登录状态。已使用 ChatGPT 登录时无需重复操作。", "This app shares sign-in with the local Codex CLI. Continuing may replace a different account or API key sign-in. Skip this step if you are already signed in with ChatGPT.")
+        confirm.addButton(withTitle: localized("取消", "Cancel"))
+        confirm.addButton(withTitle: localized("继续登录", "Continue sign-in"))
         guard confirm.runModal() == .alertSecondButtonReturn else { return }
 
         let task = Process()
@@ -530,9 +641,9 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
                 self.setLoginTask(nil)
                 self.refreshSubscription()
                 if finished.terminationStatus == 0 {
-                    self.loginNotice("ChatGPT 登录完成", "工作台正在重新检查本机 Codex 的登录状态。")
+                    self.loginNotice(localized("ChatGPT 登录完成", "Signed in to ChatGPT"), localized("工作台正在重新检查本机 Codex 的登录状态。", "The workbench is checking your local Codex sign-in."))
                 } else {
-                    self.loginNotice("未完成登录", "请检查默认浏览器与网络连接，然后从应用菜单重试。没有切换到 API。")
+                    self.loginNotice(localized("未完成登录", "Sign-in incomplete"), localized("请检查默认浏览器与网络连接，然后从应用菜单重试。没有切换到 API。", "Check your network and default browser, then retry from the app menu. No API fallback was used."))
                 }
             }
         }
@@ -540,21 +651,21 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
             try task.run()
             setLoginTask(task)
         } catch {
-            loginNotice("无法打开登录流程", "请检查内置 Codex 是否可用。")
+            loginNotice(localized("无法打开登录流程", "Could not start sign-in"), localized("请检查内置 Codex 是否可用。", "Check that the bundled Codex is available."))
             return
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 300) { [weak self, weak task] in
             guard let self, let task, self.loginTask === task, task.isRunning else { return }
             self.cancelLogin()
             self.refreshSubscription()
-            self.loginNotice("登录等待超时", "如需重试，请从应用菜单重新发起登录。")
+            self.loginNotice(localized("登录等待超时", "Sign-in timed out"), localized("如需重试，请从应用菜单重新发起登录。", "Start sign-in from the app menu to try again."))
         }
     }
 
     private func setLoginTask(_ task: Process?) {
         loginTask = task
-        loginMenuItem?.title = task == nil ? "使用 ChatGPT 登录…" : "取消 ChatGPT 登录"
-        mainWindow.subtitle = task == nil ? "" : "请在默认浏览器中完成登录，可从应用菜单取消"
+        loginMenuItem?.title = task == nil ? localized("使用 ChatGPT 登录…", "Sign in with ChatGPT…") : localized("取消 ChatGPT 登录", "Cancel ChatGPT sign-in")
+        mainWindow.subtitle = task == nil ? "" : localized("请在默认浏览器中完成登录，可从应用菜单取消", "Finish signing in via the browser. Cancel from the app menu.")
     }
 
     private func cancelLogin() {
@@ -585,6 +696,19 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
         studio.evaluateJavaScript("if (!document.querySelector('dialog[open]')) document.querySelector(\"\(selector)\")?.click()")
     }
 
+    @objc private func archiveAction(_ item: NSMenuItem) {
+        guard !failed else { return }
+        mainWindow.makeKeyAndOrderFront(nil)
+        let action = ["paper-reopen", "paper-bundle", "paper-save"][item.tag]
+        studio.evaluateJavaScript("""
+            if (!document.querySelector('dialog[open]')) {
+                const byId = id => document.getElementById(id);
+                if (byId('paper')?.hidden) document.querySelector('nav [data-tab="paper"]')?.click();
+                byId('\(action)')?.click();
+            }
+            """)
+    }
+
     @objc private func scale(_ item: NSMenuItem) {
         guard let view = NSApp.keyWindow?.contentView as? WKWebView else { return }
         view.pageZoom = item.tag == 0 ? 1 : min(1.8, max(0.7, view.pageZoom + 0.1 * CGFloat(item.tag)))
@@ -608,46 +732,53 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
             item.tag = tag
         }
         let app = menu(appName)
-        item(app, "关于 " + appName, #selector(NSApplication.orderFrontStandardAboutPanel(_:)))
-        item(app, "使用 ChatGPT 登录…", #selector(signIn), target: self)
+        item(app, localized("关于 ", "About ") + appName, #selector(NSApplication.orderFrontStandardAboutPanel(_:)))
+        item(app, localized("使用 ChatGPT 登录…", "Sign in with ChatGPT…"), #selector(signIn), target: self)
         loginMenuItem = app.items.last
+        item(app, localized("切换到 English", "切换到中文 · Chinese"), #selector(toggleLanguage), target: self)
         app.addItem(.separator())
-        item(app, "隐藏 " + appName, #selector(NSApplication.hide(_:)), "h")
-        item(app, "隐藏其他应用", #selector(NSApplication.hideOtherApplications(_:)), "h", modifiers: [.command, .option])
-        item(app, "全部显示", #selector(NSApplication.unhideAllApplications(_:)))
+        item(app, localized("隐藏 ", "Hide ") + appName, #selector(NSApplication.hide(_:)), "h")
+        item(app, localized("隐藏其他应用", "Hide Others"), #selector(NSApplication.hideOtherApplications(_:)), "h", modifiers: [.command, .option])
+        item(app, localized("全部显示", "Show All"), #selector(NSApplication.unhideAllApplications(_:)))
         app.addItem(.separator())
-        item(app, "退出 " + appName, #selector(NSApplication.terminate(_:)), "q")
+        item(app, localized("退出 ", "Quit ") + appName, #selector(NSApplication.terminate(_:)), "q")
 
-        let edit = menu("编辑")
-        item(edit, "撤销", Selector(("undo:")), "z")
-        item(edit, "重做", Selector(("redo:")), "z", modifiers: [.command, .shift])
+        let file = menu(localized("文件", "File"))
+        item(file, localized("打开研究包…", "Open Study Archive…"), #selector(archiveAction(_:)), "o", target: self)
+        item(file, localized("导出研究包…", "Export Study Archive…"), #selector(archiveAction(_:)), "s",
+             modifiers: [.command, .shift], target: self, tag: 1)
+        item(file, localized("保存正文…", "Save Manuscript…"), #selector(archiveAction(_:)), "s", target: self, tag: 2)
+
+        let edit = menu(localized("编辑", "Edit"))
+        item(edit, localized("撤销", "Undo"), Selector(("undo:")), "z")
+        item(edit, localized("重做", "Redo"), Selector(("redo:")), "z", modifiers: [.command, .shift])
         edit.addItem(.separator())
-        item(edit, "剪切", #selector(NSText.cut(_:)), "x")
-        item(edit, "复制", #selector(NSText.copy(_:)), "c")
-        item(edit, "粘贴", #selector(NSText.paste(_:)), "v")
-        item(edit, "全选", #selector(NSText.selectAll(_:)), "a")
+        item(edit, localized("剪切", "Cut"), #selector(NSText.cut(_:)), "x")
+        item(edit, localized("复制", "Copy"), #selector(NSText.copy(_:)), "c")
+        item(edit, localized("粘贴", "Paste"), #selector(NSText.paste(_:)), "v")
+        item(edit, localized("全选", "Select All"), #selector(NSText.selectAll(_:)), "a")
 
-        let work = menu("工作台")
-        item(work, "搜索功能与命令…", #selector(go(_:)), "k", target: self, tag: pages.count)
+        let work = menu(localized("工作台", "Workbench"))
+        item(work, localized("搜索功能与命令…", "Find a command…"), #selector(go(_:)), "k", target: self, tag: pages.count)
         work.addItem(.separator())
         for (i, page) in pages.enumerated() {
             item(work, page.0, #selector(go(_:)), String(i + 1), target: self, tag: i)
         }
         work.addItem(.separator())
-        item(work, "工人面板", #selector(showPanel), "7", target: self)
-        item(work, "重新连接已中断的工作台", #selector(reconnect), target: self)
+        item(work, localized("工人面板", "Worker panel"), #selector(showPanel), "7", target: self)
+        item(work, localized("重新连接已中断的工作台", "Reconnect to workbench"), #selector(reconnect), target: self)
 
-        let window = menu("窗口")
+        let window = menu(localized("窗口", "Window"))
         NSApp.windowsMenu = window
-        item(window, "最小化", #selector(NSWindow.performMiniaturize(_:)), "m")
-        item(window, "关闭窗口", #selector(NSWindow.performClose(_:)), "w")
+        item(window, localized("最小化", "Minimize"), #selector(NSWindow.performMiniaturize(_:)), "m")
+        item(window, localized("关闭窗口", "Close Window"), #selector(NSWindow.performClose(_:)), "w")
         window.addItem(.separator())
-        item(window, "放大", #selector(scale(_:)), "=", target: self, tag: 1)
-        item(window, "缩小", #selector(scale(_:)), "-", target: self, tag: -1)
-        item(window, "实际大小", #selector(scale(_:)), "0", target: self)
-        item(window, "切换全屏", #selector(NSWindow.toggleFullScreen(_:)), "f", modifiers: [.command, .control])
-        let help = menu("帮助")
-        item(help, "使用指南", #selector(go(_:)), "/", target: self, tag: pages.count + 1)
+        item(window, localized("放大", "Zoom In"), #selector(scale(_:)), "=", target: self, tag: 1)
+        item(window, localized("缩小", "Zoom Out"), #selector(scale(_:)), "-", target: self, tag: -1)
+        item(window, localized("实际大小", "Actual Size"), #selector(scale(_:)), "0", target: self)
+        item(window, localized("切换全屏", "Toggle Full Screen"), #selector(NSWindow.toggleFullScreen(_:)), "f", modifiers: [.command, .control])
+        let help = menu(localized("帮助", "Help"))
+        item(help, localized("使用指南", "User guide"), #selector(go(_:)), "/", target: self, tag: pages.count + 1)
     }
 }
 

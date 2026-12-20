@@ -6,6 +6,27 @@ on:
 permissions:
   contents: read
 jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Install isolated browser test tools
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ui" --ignore-scripts --no-audit --no-fund playwright@1.65.2 axe-core@4.14.1
+          "$RUNNER_TEMP/ui/node_modules/.bin/playwright" install --with-deps --only-shell chromium
+      - name: Verify both languages, worker controls, accessibility and ZIP round trips
+        run: NODE_PATH="$RUNNER_TEMP/ui/node_modules" RO_A11Y=1 deno task test:ui
   offline:
     runs-on: ubuntu-latest
     timeout-minutes: 12

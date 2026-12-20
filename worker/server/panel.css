@@ -847,3 +847,16 @@ footer {
     box-shadow: none;
   }
 }
+
+.hrow [data-language] {min-width:40px;border-radius:999px;padding-inline:10px;font-size:13px}
+html[lang=en] .lg-label {white-space:normal;overflow-wrap:anywhere}
+@media (max-width:650px) {
+  .hrow {flex-wrap:wrap;gap:12px}
+  .hrow [data-language] {margin-left:auto}
+  .hrow .connection {order:3;flex-basis:100%}
+}
+/* Before the WebGL resize callback, keep only the normal 8px edge on each
+   side of a card. The previous frame's canvas must not widen the page. */
+#glass-stage .lg-card > canvas, #glass-runs .lg-run > canvas {
+  max-width:calc(100% + 16px) !important;
+}

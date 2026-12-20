@@ -5,7 +5,9 @@ import { type Assessment, evidenceTable } from "./study-format.ts";
 import type { Row } from "./rpc.ts";
 
 function readTable(csv: string) {
-  const text = csv.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").trimEnd();
+  // A final tab is an empty TSV cell, not ignorable whitespace.
+  const text = csv.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n")
+    .replace(/\n+$/, "");
   const delimiter = text.split("\n", 1)[0].includes("\t") ? "\t" : ",";
   const rows: string[][] = [];
   let row: string[] = [], field = "", quoted = false, closed = false;
@@ -45,15 +47,22 @@ function readTable(csv: string) {
 }
 
 function numberCell(text: string, row: number, column: number) {
+  const value = Number(text);
   if (
     !/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(text) ||
-    !Number.isFinite(Number(text))
+    !Number.isFinite(value)
   ) {
     throw new Error(
       "第 " + row + " 行、第 " + column + " 列需要有限数值。空白值不能当作 0。",
     );
   }
-  return Number(text);
+  if (value === 0 && /[1-9]/.test(text.split(/[eE]/, 1)[0])) {
+    throw new Error("第 " + row + " 行、第 " + column + " 列的非零数值过小，请换用合适的单位。");
+  }
+  if (Number.isInteger(value) && !Number.isSafeInteger(value) && /^[+-]?\d+$/.test(text)) {
+    throw new Error("第 " + row + " 行、第 " + column + " 列超出精确整数范围，请缩放单位。");
+  }
+  return value;
 }
 
 export function analyzeTable(a: Row) {
@@ -80,10 +89,16 @@ export function analyzeTable(a: Row) {
   }
   const seen = new Set<string>();
   const pairs = rows.map((row, i) => {
-    if (row.length !== header.length || !row[0] || seen.has(row[0])) {
+    const pos = "第 " + (i + 2) + " 行";
+    if (row.length !== header.length) {
       throw new Error(
-        "检查第 " + (i + 2) + " 行的列数和样本编号。编号必须唯一。",
+        pos + "有 " + row.length + " 列，表头有 " + header.length + " 列。请检查分隔符和缺失值。",
       );
+    }
+    if (!row[0]) throw new Error(pos + "缺少样本编号。");
+    if (seen.has(row[0])) throw new Error(pos + "的样本编号重复。编号必须唯一。");
+    if (new TextEncoder().encode(row[0]).length > 128 || /\p{Cc}/u.test(row[0])) {
+      throw new Error(pos + "的编号含控制字符或超过 128 个 UTF-8 字节。");
     }
     seen.add(row[0]);
     return {
@@ -94,8 +109,7 @@ export function analyzeTable(a: Row) {
   const rounds = header.slice(2).map((method, i) => ({
     method,
     environment: "Imported paired table",
-    command:
-      "Re-evaluate the exported evidence JSON with the research operation.",
+    command: "Re-evaluate the exported evidence JSON with the research operation.",
     unit,
     observations: pairs.map(({ caseId, values }) => ({
       caseId,
@@ -129,8 +143,12 @@ export function analyzeTable(a: Row) {
   const methods = header.slice(2).map((name, i) =>
     "- [R" + (i + 1) + "] " + name.replace(/[<>]/g, "")
   ).join("\n");
-  const markdown = "# 配对数据分析\n\n" + evidenceTable(summary) + "\n\n" +
-    methods +
-    "\n\n按原始编号配对。改善值为正表示优于基线，标准差来自配对差值。仅汇总导入的数据，未独立复现实验。\n";
+  const en = a.language === "en";
+  const markdown = (en ? "# Paired data analysis\n\n" : "# 配对数据分析\n\n") +
+    evidenceTable(summary) + "\n\n" + methods + "\n\n" +
+    (en
+      ? "Matched on the original sample IDs. Positive gain favors the candidate. SD describes paired differences. These results summarize the input only and have not been independently reproduced."
+      : "按原始编号配对。改善值为正表示优于基线，标准差来自配对差值。仅汇总导入的数据，未独立复现实验。") +
+    "\n";
   return { evidence, summary, markdown };
 }

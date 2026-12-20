@@ -5,6 +5,7 @@ import {
   packagePaper,
   paperPreview,
   paperVenues,
+  reopenPaper,
   saveProject,
   verifyPaper,
 } from "../worker/server/paper.ts";
@@ -15,14 +16,17 @@ const help = `Research Orchestra · local paper tools
 deno task paper demo [--venue cvpr2025] [--output study.zip]
 deno task paper table --input pairs.csv --metric time --unit ms --direction minimize
 deno task paper evidence --input worker/examples/research-evidence.json
+deno task paper reopen --input study.zip [--source-manifest SHA256]
 deno task paper run --run-id RUN_ID --head MANUSCRIPT_SHA
 deno task paper venues
 deno task verify --input study.zip [--manifest SHA256]
 
-For any paper source, add --draft manuscript.md, --goal "Question",
+For any paper source, add --draft manuscript.md, --goal "Question", --language en,
 --venue TEMPLATE, --json for the full preview or --output NEW.zip to
 export a verified snapshot. Add --manifest SHA256 to require a prior preview.
 Use --save-project --manifest SHA256 to store checked inputs in Studio.
+Reopening verifies the original ZIP, recomputes each round, and treats the
+draft as imported evidence. --manifest always pins the new preview.
 No network searches, writing models or worker dispatch.`;
 
 function required(value: string | undefined, option: string) {
@@ -52,11 +56,13 @@ async function main() {
       input: str,
       output: str,
       manifest: str,
+      "source-manifest": str,
       metric: str,
       unit: str,
       direction: str,
       venue: str,
       draft: str,
+      language: str,
       goal: str,
       "run-id": str,
       "save-project": { type: "boolean" },
@@ -66,18 +72,33 @@ async function main() {
   if (v.help || !positionals.length) return console.log(help);
   if (positionals.length !== 1) throw new Error(help);
   const [source] = positionals;
+  if (source !== "reopen" && v["source-manifest"] !== undefined) {
+    throw new Error("--source-manifest requires reopen");
+  }
   if (source === "verify") {
     return print(
       await verifyPaper(resolve(required(v.input, "input")), v.manifest),
     );
   }
   if (source === "venues") return print(paperVenues());
-  if (!["demo", "table", "evidence", "run"].includes(source)) {
+  if (!["demo", "table", "evidence", "run", "reopen"].includes(source)) {
     throw new Error(help);
   }
-  const data: Row = { source, venue: v.venue, goal: v.goal };
-  if (v.input && !["table", "evidence"].includes(source)) {
+  const data: Row = { source, venue: v.venue, goal: v.goal, language: v.language };
+  if (v.input && !["table", "evidence", "reopen"].includes(source)) {
     throw new Error("This source does not take --input");
+  }
+  let originalManifestSha256: string | undefined;
+  if (source === "reopen") {
+    const opened = await reopenPaper(
+      resolve(required(v.input, "input")),
+      v["source-manifest"],
+    );
+    originalManifestSha256 = opened.originalManifestSha256;
+    Object.assign(data, opened.request, {
+      venue: v.venue ?? opened.request.venue,
+      goal: v.goal ?? opened.request.goal,
+    });
   }
   if (source === "table") {
     data.table = {
@@ -124,7 +145,7 @@ async function main() {
     });
     await Deno.writeFile(v.output, bytes, { createNew: true, mode: 0o600 });
   }
-  if (v.json) return print(report);
+  if (v.json) return print({ ...report, originalManifestSha256 });
   console.log(report.draft);
   print({
     kind: report.kind,
@@ -132,6 +153,7 @@ async function main() {
     issues: report.issues,
     review: report.review.plan.waves,
     manifestSha256: report.manifestSha256,
+    originalManifestSha256,
     verifiedBundle: v.output,
   });
 }

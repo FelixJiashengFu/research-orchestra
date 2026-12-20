@@ -37,6 +37,8 @@ Deno.test("paired CSV can be imported, audited, exported and rechecked without a
       "a,1,",
       "a,NaN,4",
       "a,Infinity,1",
+      "a,1e-999,1",
+      "a,1,9007199254740993",
       "a,1,0xF",
       "a,1,2,3",
       "a,1,2\na,2,4",
@@ -58,6 +60,11 @@ Deno.test("paired CSV can be imported, audited, exported and rechecked without a
   assert.throws(() =>
     analyzeTable({ ...data, csv: "caseId,baseline,A\nx,1e308,-1e308" })
   );
+  assert.throws(() =>
+    analyzeTable({ ...data, csv: "caseId\tbaseline\tA\nx\t1\t2\t" })
+  );
+  assert.equal(analyzeTable({ ...data, csv: "caseId,baseline,A\nx,0e-999,0" })
+    .summary.rounds[0].ties, 1);
 });
 
 Deno.test("studio isolates launch permissions, rejects foreign origins and supports offline data work", async () => {
