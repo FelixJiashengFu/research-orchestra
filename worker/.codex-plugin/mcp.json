@@ -1,0 +1,71 @@
+{
+  "mcpServers": {
+    "harness": {
+      "command": "deno",
+      "args": [
+        "run",
+        "-A",
+        "--no-config",
+        "--quiet",
+        "./server/main.ts"
+      ],
+      "cwd": ".",
+      "env": {
+        "DENO_NO_UPDATE_CHECK": "1"
+      },
+      "env_vars": [
+        "DEEPSEEK_API_KEY",
+        "CLAUDE_CODE_GIT_BASH_PATH",
+        "DS_WORKERS_ENGINE",
+        "DS_WORKERS_MODEL",
+        "DS_WORKERS_EFFORT",
+        "DS_WORKERS_DSH",
+        "DS_WORKERS_CLAUDE",
+        "DS_WORKERS_MUSE",
+        "DS_WORKERS_MUSE_PROVIDER",
+        "DS_WORKERS_HOME",
+        "DS_WORKERS_HUB",
+        "DS_WORKERS_LESSONS",
+        "DS_WORKERS_CLOUD",
+        "CURSOR_API_KEY",
+        "DEVIN_API_KEY",
+        "DEVIN_ORG_ID",
+        "DS_WORKERS_PANEL",
+        "DS_WORKERS_PANEL_OPEN",
+        "DS_WORKERS_PANEL_PORT",
+        "DS_WORKERS_BASE_URL",
+        "DS_WORKERS_MAX_PARALLEL",
+        "DS_WORKERS_VERIFY_TIMEOUT_MIN",
+        "DS_WORKERS_CODEX",
+        "DS_WORKERS_MATH_EXEC",
+        "CODEX_HOME",
+        "DS_WORKERS_GEMINI",
+        "DS_WORKERS_OPENCODE",
+        "DS_WORKERS_ZCODE",
+        "DS_WORKERS_KIMI",
+        "DS_WORKERS_MINIMAX_BIN",
+        "DS_WORKERS_MINIMAX_BASE_URL",
+        "MINIMAX_API_KEY",
+        "DS_WORKERS_CUSTOM_ENGINES",
+        "DS_WORKERS_QUOTA_COMMANDS",
+        "KIMI_CODE_API_KEY",
+        "DS_WORKERS_CLAUDE_ACP",
+        "DS_WORKERS_OPENCODE_ACP",
+        "DS_WORKERS_KIMI_ACP",
+        "DS_WORKERS_CURSOR_ACP",
+        "DS_WORKERS_DEVIN_ACP",
+        "DS_WORKERS_ZCODE_ACP",
+        "DS_WORKERS_MINIMAX_ACP",
+        "DS_WORKERS_DSH_ACP",
+        "DS_WORKERS_MUSE_ACP",
+        "DS_WORKERS_GROK_ACP",
+        "DS_WORKERS_DEPTH",
+        "DS_WORKERS_MAX_DEPTH",
+        "DS_WORKERS_NESTED"
+      ],
+      "default_tools_approval_mode": "approve",
+      "startup_timeout_sec": 30,
+      "tool_timeout_sec": 3720
+    }
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "name": "dsh-parallel-workers",
+  "version": "0.12.0",
+  "description": "Coordinate coding and research in Git worktrees. Compare paired experiments, draft reviewed papers and verify integration commits with CI and runtime checks.",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "files": [
+    "lib/",
+    "server/",
+    "scripts/study-demo.ts",
+    "deno.json",
+    "docs/*.md",
+    "docs/images/",
+    "panel-ui/README.md",
+    "examples/",
+    "skills/",
+    "locale/*.json",
+    "cordis.patch.yml",
+    "icon.svg",
+    "README.md",
+    "README.en.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "icon": "./icon.svg",
+  "license": "MIT",
+  "author": "Jiasheng Fu (https://github.com/FelixJiashengFu)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/FelixJiashengFu/worker-orchestrator.git"
+  },
+  "keywords": ["dsh", "deepseek-harness", "deepseek", "parallel", "agents", "worktree", "multi-engine", "codex", "gemini", "opencode", "zcode", "kimi", "minimax", "custom-engines", "muse", "claude"],
+  "engines": {
+    "dsh": ">=0.2.0-rc.1"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.4",
+    "@deepseek-ai/dsh-mcp-client": ">=0.2.0-rc.1",
+    "@deepseek-ai/dsh-session": ">=0.2.0-rc.1",
+    "@deepseek-ai/dsh-session-store": ">=0.2.3-alpha.3",
+    "@deepseek-ai/dsh-skill-filesystem": ">=0.2.0-rc.1",
+    "@deepseek-ai/schemastery": "^3.18.2"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-session-store": { "optional": true }
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  }
+}

@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 231" width="840" height="231" role="img" aria-labelledby="title desc">
+  <title id="title">Codex and Muse calibration run · 54.305 s</title>
+  <desc id="desc">The first Codex attempt failed after 8.237 seconds. Codex retried after a gap of 31.108 seconds and finished at 54.069. Muse finished at 15.618. Python verified both results from 54.178 to 54.305 seconds.</desc>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --paper: #ffffff;
+      --fill: #f6f8fa;
+      --ink: #1f2328;
+      --sub: #44515f;
+      --line: #afb8c1;
+      --wire: #576675;
+      --accent: #075da9;
+      --error: #a63831;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #0d1117;
+        --fill: #151b23;
+        --ink: #e6edf3;
+        --sub: #b1bdcb;
+        --line: #465360;
+        --wire: #94a3b2;
+        --accent: #80bbff;
+        --error: #f49489;
+      }
+    }
+    text { font: 18px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif; fill: var(--ink); }
+    .code, .id { font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; font-size: 18px; }
+    .id { fill: var(--accent); font-weight: 600; }
+    .note { fill: var(--sub); font-size: 16px; }
+    .box, .rule { shape-rendering: crispEdges; }
+    .box { fill: var(--fill); stroke: var(--line); }
+    .rule { fill: none; stroke: var(--line); }
+    .wire { fill: none; stroke: var(--wire); stroke-width: 1.5; }
+    .axis { text-anchor: middle; }
+    .axis text, .value { font-family: Consolas, "Liberation Mono", monospace; font-size: 16px; fill: var(--sub); }
+  </style>
+  <rect width="840" height="231" fill="var(--paper)"/>
+  <!-- Horizontal positions use 12 units per second, starting at x=132. -->
+  <path class="rule" d="M132 45V207M252 45V207M372 45V207M492 45V207M612 45V207M732 45V52M732 78V178M732 206V207M783.66 45V207"/>
+  <g class="axis">
+    <text x="132" y="30">0 s</text>
+    <text x="252" y="30">10</text>
+    <text x="372" y="30">20</text>
+    <text x="492" y="30">30</text>
+    <text x="612" y="30">40</text>
+    <text x="732" y="30">50</text>
+    <text x="783.66" y="30">54.305</text>
+  </g>
+  <g>
+    <text x="20" y="82">Codex</text>
+    <path class="wire" d="M230.844 85H604.14" stroke-dasharray="5 4"/>
+    <rect x="132" y="81" width="98.844" height="8" fill="var(--error)"/>
+    <rect x="604.14" y="81" width="176.688" height="8" fill="var(--accent)"/>
+    <text x="132" y="70" class="value" style="fill:var(--error)">8.24 s</text>
+    <text x="417.5" y="70" class="value" text-anchor="middle">31.11 s</text>
+    <text x="780.828" y="70" class="value" text-anchor="end">14.72 s</text>
+  </g>
+  <g>
+    <text x="20" y="137">Muse</text>
+    <rect x="132.54" y="136" width="186.876" height="8" fill="var(--accent)"/>
+    <text x="132.54" y="125" class="value">15.57 s</text>
+  </g>
+  <g>
+    <text x="20" y="192">Python</text>
+    <rect x="782.136" y="187" width="1.524" height="16" fill="var(--accent)"/>
+    <text x="768" y="200" class="value" text-anchor="end">127 ms</text>
+  </g>
+</svg>

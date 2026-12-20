@@ -1,0 +1,893 @@
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  Loader2,
+  Play,
+  Plus,
+  Save,
+  Square,
+  X,
+} from "lucide-react";
+import { listen } from "@tauri-apps/api/event";
+import { downloadDir, join } from "@tauri-apps/api/path";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api } from "./api";
+import { ArtifactsView } from "./components/ArtifactsView";
+import { BrandMark } from "./components/BrandMark";
+import { LibraryView } from "./components/LibraryView";
+import { ResearchStudioView } from "./components/ResearchStudioView";
+import { RunsView } from "./components/RunsView";
+import { SettingsView } from "./components/SettingsView";
+import { Sidebar } from "./components/Sidebar";
+import {
+  SEARCH_ICON,
+  SIDEBAR_ICON,
+  STUDIO_VIEWS,
+  StudioCommandDialog,
+  StudioIcon,
+  VIEW_IDS,
+  type StudioCommand,
+} from "./components/StudioNavigation";
+import { WorkspaceView } from "./components/WorkspaceView";
+import { useProjectDraft } from "./useProjectDraft";
+import type {
+  EnvironmentStatus,
+  NavTab,
+  Project,
+  ProjectSummary,
+  RunLogEntry,
+  RunRecord,
+  WorkspaceHandoff,
+} from "./types";
+
+const STAGE_LABELS: Record<string, string> = {
+  outline: "大纲",
+  literature: "文献",
+  plotting: "绘图",
+  writing: "正文",
+  refinement: "润色",
+  completed: "收尾",
+};
+
+const SIDEBAR_PREF = "paper-orchestra.sidebar-collapsed";
+
+function readSidebarPref() {
+  try {
+    return window.localStorage.getItem(SIDEBAR_PREF) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function App() {
+  const [activeTab, setActiveTab] = useState<NavTab>("workspace");
+  const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
+  const [projectLoading, setProjectLoading] = useState(true);
+  const [projectError, setProjectError] = useState("");
+  const [runs, setRuns] = useState<RunRecord[]>([]);
+  const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+  const [logs, setLogs] = useState<RunLogEntry[]>([]);
+  const [envStatus, setEnvStatus] = useState<EnvironmentStatus | null>(null);
+  const [envCheckFailed, setEnvCheckFailed] = useState(false);
+  const [toast, setToast] = useState<{ msg: string; isError: boolean } | null>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(readSidebarPref);
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [runPending, setRunPending] = useState(false);
+
+  const selectedProjectIdRef = useRef<string | null>(null);
+  const selectedRunIdRef = useRef<string | null>(null);
+  const projectsRequest = useRef(0);
+  const runPendingRef = useRef(false);
+
+  const showToast = useCallback((msg: string, isError = false) => {
+    setToast({ msg, isError });
+    window.setTimeout(() => {
+      setToast((prev) => (prev?.msg === msg ? null : prev));
+    }, 3500);
+  }, []);
+
+  const {
+    project, saveState, latestProject, status, replaceProject, enqueue, applySavedProject, flush, editProject,
+  } = useProjectDraft(showToast);
+
+  const handleProjectChange = editProject;
+
+  const selectRun = useCallback((runId: string | null) => {
+    if (selectedRunIdRef.current === runId) return;
+    selectedRunIdRef.current = runId;
+    setSelectedRunId(runId);
+    setLogs([]);
+  }, []);
+
+  const selectProject = useCallback((id: string | null, existing?: Project) => {
+    if (id === selectedProjectIdRef.current) return;
+    selectedProjectIdRef.current = id;
+    setSelectedProjectId(id);
+    replaceProject(existing ?? null);
+    setProjectLoading(id !== null && !existing);
+    setProjectError("");
+    setRuns([]);
+    selectRun(null);
+  }, [replaceProject, selectRun]);
+
+  const toggleSidebar = useCallback(() => {
+    setSidebarCollapsed((collapsed) => !collapsed);
+  }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(SIDEBAR_PREF, sidebarCollapsed ? "1" : "0");
+    } catch {
+      // A blocked datastore does not prevent using the current window.
+    }
+  }, [sidebarCollapsed]);
+
+  /**
+   * "导出 Overleaf 包": asks where to save, zips the run's final LaTeX sources
+   * there and resolves to the written path (null when cancelled or failed;
+   * the outcome is reported with a toast either way).
+   */
+  const handleExportLatex = useCallback(
+    async (run: RunRecord, opts?: { quietSuccess?: boolean }): Promise<string | null> => {
+      const folder = run.runDir.split(/[\\/]/).filter(Boolean).pop() || "paper";
+      const fileName = `${folder}_overleaf.zip`;
+      let defaultPath = fileName;
+      try {
+        defaultPath = await join(await downloadDir(), fileName);
+      } catch {
+        // no Downloads folder: the dialog opens in its default location
+      }
+      try {
+        const dest = await api.pickSaveFile(defaultPath, [
+          { name: "ZIP 压缩包", extensions: ["zip"] },
+        ]);
+        if (!dest) return null;
+        const written = await api.exportRunLatex(run.runDir, dest);
+        if (!opts?.quietSuccess) showToast(`已导出 Overleaf 包：${written}`);
+        return written;
+      } catch (e) {
+        showToast(`导出 Overleaf 包失败：${e}`, true);
+        return null;
+      }
+    },
+    [showToast]
+  );
+
+  const refreshEnv = useCallback(async () => {
+    try {
+      const st = await api.checkEnvironment();
+      setEnvStatus(st);
+      setEnvCheckFailed(false);
+    } catch {
+      setEnvCheckFailed(true);
+    }
+  }, []);
+
+  const refreshProjects = useCallback(async () => {
+    const request = ++projectsRequest.current;
+    const list = await api.listProjects();
+    if (request !== projectsRequest.current) return;
+    setProjects(list);
+    await enqueue(async () => {
+      if (request !== projectsRequest.current) return;
+      const current = selectedProjectIdRef.current;
+      if (list.some((p) => p.id === current)) return;
+      if (current && status.current !== "saved") return;
+      selectProject(list[0]?.id ?? null);
+      if (list.length === 0) setProjectLoading(false);
+    });
+  }, [enqueue, selectProject, status]);
+
+  const refreshProjectList = useCallback(() => {
+    void refreshProjects().catch((error) => showToast(String(error), true));
+  }, [refreshProjects, showToast]);
+
+  const refreshRunsForProject = useCallback(async (projectId: string, preferRunId?: string) => {
+    const list = await api.listRuns(projectId);
+    if (selectedProjectIdRef.current !== projectId) return;
+    setRuns(list);
+    const preferred = list.find((r) => r.id === preferRunId);
+    const current = list.find((r) => r.id === selectedRunIdRef.current);
+    selectRun((preferred ?? current ?? list[0])?.id ?? null);
+  }, [selectRun]);
+
+  // Initial bootstrap
+  useEffect(() => {
+    void refreshEnv();
+    void refreshProjects().catch((error) => {
+      setProjectLoading(false);
+      setProjectError(`读取项目列表失败：${error}`);
+    });
+  }, [refreshEnv, refreshProjects]);
+
+  useEffect(() => {
+    const view = listen<NavTab>("paper-orchestra-show-view", ({ payload }) => {
+      if (Object.prototype.hasOwnProperty.call(STUDIO_VIEWS, payload)) {
+        setActiveTab(payload);
+        refreshProjectList();
+      }
+    });
+    const updated = listen<string>("paper-orchestra-project-updated", async ({ payload: id }) => {
+      try {
+        await refreshProjects();
+        await enqueue(async () => {
+          if (id !== selectedProjectIdRef.current || status.current !== "saved") return;
+          const current = await api.getProject(id);
+          if (id === selectedProjectIdRef.current && status.current === "saved") replaceProject(current);
+        });
+      } catch (error) {
+        showToast(String(error), true);
+      }
+    });
+    const unlistenView = view.catch(() => undefined);
+    const unlistenUpdated = updated.catch(() => undefined);
+    return () => {
+      void unlistenView.then((unlisten) => unlisten?.());
+      void unlistenUpdated.then((unlisten) => unlisten?.());
+    };
+  }, [enqueue, refreshProjectList, refreshProjects, replaceProject, showToast, status]);
+
+  // Load selected project details & runs
+  useEffect(() => {
+    if (!selectedProjectId) return;
+
+    let cancelled = false;
+    async function load() {
+      if (!selectedProjectId) return;
+      try {
+        const [proj, runList] = await Promise.all([
+          api.getProject(selectedProjectId),
+          api.listRuns(selectedProjectId),
+        ]);
+        if (cancelled || selectedProjectIdRef.current !== selectedProjectId) return;
+        if (!latestProject.current) replaceProject(proj);
+        setRuns((current) => {
+          const listedIds = new Set(runList.map((run) => run.id));
+          return [...current.filter((run) => !listedIds.has(run.id)), ...runList];
+        });
+        if (!selectedRunIdRef.current) selectRun(runList[0]?.id ?? null);
+        setProjectLoading(false);
+        setProjectError("");
+      } catch (e) {
+        if (cancelled) return;
+        setProjectLoading(false);
+        setProjectError(`加载项目失败：${e}`);
+      }
+    }
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [latestProject, replaceProject, selectRun, selectedProjectId]);
+
+  // Load persisted logs when selected run changes
+  useEffect(() => {
+    if (!selectedRunId) return;
+    let cancelled = false;
+    api
+      .getRunLogs(selectedRunId, 0, 10000)
+      .then((rows) => {
+        if (cancelled || selectedRunIdRef.current !== selectedRunId) return;
+        setLogs((live) => {
+          const key = (row: RunLogEntry) => JSON.stringify([row.createdAt, row.stage, row.line]);
+          const persistedCounts = new Map<string, number>();
+          for (const row of rows) {
+            const id = key(row);
+            persistedCounts.set(id, (persistedCounts.get(id) ?? 0) + 1);
+          }
+          const appended = live.filter((row) => {
+            const id = key(row);
+            const duplicates = persistedCounts.get(id) ?? 0;
+            if (duplicates > 0) persistedCounts.set(id, duplicates - 1);
+            return duplicates === 0;
+          });
+          return [...rows, ...appended];
+        });
+      })
+      .catch((error) => {
+        if (!cancelled) showToast(`读取历史日志失败：${error}`, true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedRunId, showToast]);
+
+  // Live Tauri events for streaming logs & status updates
+  useEffect(() => {
+    let disposed = false;
+    let logId = 0;
+    let unlistenLog: (() => void) | null = null;
+    let unlistenStatus: (() => void) | null = null;
+
+    api
+      .onRunLog((payload) => {
+        if (!disposed && payload.runId === selectedRunIdRef.current) {
+          const id = --logId;
+          setLogs((prev) => [
+            ...prev,
+            {
+              id,
+              runId: payload.runId,
+              stage: payload.stage,
+              line: payload.line,
+              createdAt: payload.createdAt,
+            },
+          ]);
+        }
+      })
+      .then((fn) => {
+        if (disposed) fn();
+        else unlistenLog = fn;
+      })
+      .catch(() => {});
+
+    api
+      .onRunStatus((payload) => {
+        if (disposed) return;
+        const updated = payload.run;
+        if (updated.projectId === selectedProjectIdRef.current) {
+          setRuns((prev) => {
+            const exists = prev.some((r) => r.id === updated.id);
+            if (exists) {
+              return prev.map((r) => (r.id === updated.id ? updated : r));
+            }
+            return [updated, ...prev];
+          });
+        }
+        refreshProjectList();
+        if (updated.status === "succeeded") {
+          showToast("论文生成完成！可在「成果与 PDF」中预览或导出。");
+        } else if (updated.status === "failed") {
+          showToast(updated.errorMessage || "运行失败，请查看运行日志。", true);
+        }
+      })
+      .then((fn) => {
+        if (disposed) fn();
+        else unlistenStatus = fn;
+      })
+      .catch(() => {});
+
+    return () => {
+      disposed = true;
+      unlistenLog?.();
+      unlistenStatus?.();
+    };
+  }, [refreshProjectList, showToast]);
+
+  useEffect(() => {
+    if (!project || saveState !== "saved") return;
+    setProjects((current) => current.map((item) =>
+      item.id === project.id
+        ? {
+            ...item,
+            title: project.title,
+            templateName: project.templateName,
+            writerModel: project.writerModel,
+            usePlotting: project.usePlotting,
+            updatedAt: project.updatedAt,
+          }
+        : item
+    ));
+  }, [project, saveState]);
+
+  const handleFlushSave = useCallback(() => {
+    void enqueue(flush).catch((error) => showToast(String(error), true));
+  }, [enqueue, flush, showToast]);
+
+  const handleSelectProject = useCallback((id: string) => {
+    if (id === selectedProjectIdRef.current) return;
+    void enqueue(async () => {
+      await flush();
+      selectProject(id);
+    }).catch((error) => showToast(String(error), true));
+  }, [enqueue, flush, selectProject, showToast]);
+
+  function handleCreateProject() {
+    void enqueue(async () => {
+      await flush();
+      const defaultTpl = envStatus?.templates[0] ?? "cvpr2025";
+      const created = await api.createProject("新研究论文项目", defaultTpl);
+      projectsRequest.current++;
+      selectProject(created.id, created);
+      setActiveTab("workspace");
+      showToast("已创建新项目");
+    }).then(refreshProjectList).catch((error) => showToast(String(error), true));
+  }
+
+  function handleDeleteProject(id: string, title: string) {
+    if (!window.confirm(`确定删除项目「${title}」及其 SQLite 运行日志吗？已生成的文件将保留。`)) return;
+    void enqueue(async () => {
+      await flush();
+      await api.deleteProject(id);
+      projectsRequest.current++;
+      setProjects((current) => current.filter((item) => item.id !== id));
+      if (selectedProjectIdRef.current === id) selectProject(null);
+      showToast("已删除项目");
+    }).then(refreshProjectList).catch((error) => showToast(String(error), true));
+  }
+
+  async function mutateFigures<T>(projectId: string, action: () => Promise<T>): Promise<T> {
+    return enqueue(async () => {
+      if (selectedProjectIdRef.current !== projectId) throw new Error("请在当前项目中编辑附件。");
+      const before = await flush();
+      if (!before || before.id !== projectId) throw new Error("请在当前项目中编辑附件。");
+      const result = await action();
+      const saved = await api.getProject(projectId);
+      applySavedProject(before, saved);
+      return result;
+    });
+  }
+
+  async function handleAddFigure(sourcePath: string, caption: string) {
+    if (!project) return;
+    const fig = await mutateFigures(project.id, () => api.addProjectFigure(project.id, sourcePath, caption));
+    showToast(`已添加附件：${fig.fileName}`);
+  }
+
+  async function handleUpdateFigureCaption(figureId: string, caption: string) {
+    if (!project) return;
+    await mutateFigures(project.id, () => api.updateProjectFigureCaption(figureId, caption));
+  }
+
+  async function handleDeleteFigure(figureId: string) {
+    if (!project) return;
+    await mutateFigures(project.id, () => api.deleteProjectFigure(figureId));
+  }
+
+  const activeRunForProject = useMemo(
+    () => runs.find((r) => r.status === "running") ?? null,
+    [runs]
+  );
+
+  const selectedRun = useMemo(
+    () => runs.find((r) => r.id === selectedRunId) ?? runs[0] ?? null,
+    [runs, selectedRunId]
+  );
+
+  const runningProjectIds = useMemo(() => {
+    const s = new Set<string>();
+    for (const r of runs) {
+      if (r.status === "running") s.add(r.projectId);
+    }
+    return s;
+  }, [runs]);
+
+  async function openRun(action: () => Promise<RunRecord>, projectId: string, message: string) {
+    if (runPendingRef.current) return;
+    runPendingRef.current = true;
+    setRunPending(true);
+    try {
+      await enqueue(async () => {
+        await flush();
+        if (selectedProjectIdRef.current !== projectId) return;
+        const run = await action();
+        setRuns((current) => current.some((item) => item.id === run.id) ? current : [run, ...current]);
+        selectRun(run.id);
+        setActiveTab("runs");
+        showToast(message);
+        await refreshRunsForProject(projectId, run.id);
+      });
+    } catch (error) {
+      showToast(String(error), true);
+    } finally {
+      runPendingRef.current = false;
+      setRunPending(false);
+    }
+  }
+
+  async function handleStartRun() {
+    if (!project) return;
+    if (!project.ideaMarkdown.trim() || !project.experimentalLogMarkdown.trim()) {
+      setActiveTab("workspace");
+      showToast("请先填写研究思路和实验记录。", true);
+      return;
+    }
+    if (envStatus?.providersJsonError) {
+      showToast(`providers.json 有误，运行会失败：${envStatus.providersJsonError}`, true);
+      return;
+    }
+    await openRun(() => api.startRun(project.id), project.id, "PaperOrchestra 流水线已启动");
+  }
+
+  async function handleStopRun(runId: string) {
+    try {
+      await api.stopRun(runId);
+      showToast("已发送停止信号");
+    } catch (e) {
+      showToast(`停止失败：${e}`, true);
+    }
+  }
+
+  async function handleResumeRun(runId: string) {
+    if (!project) return;
+    await openRun(() => api.resumeRun(runId), project.id, "已从最近断点恢复执行");
+  }
+
+  async function handleApplyHandoff(handoff: WorkspaceHandoff) {
+    await enqueue(async () => {
+      const before = await flush();
+      const templates = envStatus?.templates ?? [];
+      const targetTpl = templates.includes(handoff.recommendedTemplate)
+        ? handoff.recommendedTemplate
+        : before?.templateName || templates[0] || "cvpr2025";
+      if (!before) {
+        const created = await api.createProject(handoff.title || "科研工坊导入课题", targetTpl);
+        projectsRequest.current++;
+        selectProject(created.id, created);
+      }
+      editProject({
+        title: handoff.title || before?.title || "科研工坊导入课题",
+        templateName: targetTpl,
+        ideaMarkdown: handoff.ideaMarkdown || before?.ideaMarkdown || "",
+        experimentalLogMarkdown: handoff.experimentalLogMarkdown || before?.experimentalLogMarkdown || "",
+      });
+      const saved = await flush();
+      if (!saved) return;
+      let missingFigures = 0;
+      for (const figPath of handoff.figurePaths || []) {
+        try {
+          await api.addProjectFigure(saved.id, figPath, "Generated in Research Studio");
+        } catch {
+          missingFigures++;
+        }
+      }
+      if (handoff.figurePaths?.length) {
+        applySavedProject(saved, await api.getProject(saved.id));
+      }
+      setActiveTab("workspace");
+      showToast(missingFigures
+        ? `课题与实验记录已导入，${missingFigures} 个附件导入失败。`
+        : "已导入课题思路、实验记录和附件。", missingFigures > 0);
+    });
+    refreshProjectList();
+  }
+
+  async function handleDeleteRun(runId: string) {
+    if (!project) return;
+    try {
+      await api.deleteRun(runId);
+      await refreshRunsForProject(project.id);
+      refreshProjectList();
+    } catch (error) {
+      showToast(String(error), true);
+    }
+  }
+
+  function retryProjectLoad() {
+    setProjectError("");
+    setProjectLoading(true);
+    const id = selectedProjectIdRef.current;
+    if (id) {
+      void Promise.all([api.getProject(id), refreshRunsForProject(id)])
+        .then(([loaded]) => {
+          if (id !== selectedProjectIdRef.current) return;
+          replaceProject(loaded);
+          setProjectLoading(false);
+        })
+        .catch((error) => {
+          if (id !== selectedProjectIdRef.current) return;
+          setProjectLoading(false);
+          setProjectError(`加载项目失败：${error}`);
+        });
+    } else {
+      void refreshProjects().catch((error) => {
+        setProjectLoading(false);
+        setProjectError(`读取项目列表失败：${error}`);
+      });
+    }
+  }
+
+  function reloadActiveProject() {
+    const id = selectedProjectIdRef.current;
+    if (!id) return;
+    void enqueue(async () => {
+      if (selectedProjectIdRef.current !== id) return;
+      const draft = latestProject.current;
+      if (status.current !== "saved" && !window.confirm("重新载入会放弃未保存的项目编辑。继续？")) return;
+      const loaded = await api.getProject(id);
+      if (latestProject.current !== draft) {
+        showToast("载入期间有新的编辑，已保留当前稿件。");
+        return;
+      }
+      replaceProject(loaded);
+      setProjectError("");
+      showToast("已载入数据库中的项目版本");
+    }).catch((error) => showToast(`重新载入失败：${error}`, true));
+  }
+
+  useEffect(() => {
+    function handleShortcut(event: globalThis.KeyboardEvent) {
+      if (event.defaultPrevented || (!event.metaKey && !event.ctrlKey) || event.altKey || event.shiftKey ||
+        event.isComposing || commandOpen) return;
+      const modal = Array.from(document.querySelectorAll('[aria-modal="true"], dialog[open]'))
+        .some((element) => element.getClientRects().length > 0);
+      if (modal) return;
+      const key = event.key.toLowerCase();
+      if (key === "k") {
+        event.preventDefault();
+        setCommandOpen(true);
+      } else if (key === "b") {
+        event.preventDefault();
+        toggleSidebar();
+      } else if (key === "s" && latestProject.current &&
+        (activeTab === "workspace" || activeTab === "runs" || activeTab === "artifacts")) {
+        event.preventDefault();
+        handleFlushSave();
+      }
+    }
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
+  }, [activeTab, commandOpen, handleFlushSave, latestProject, toggleSidebar]);
+
+  const shortcutModifier = /mac|iphone|ipad/i.test(navigator.platform) ? "⌘" : "Ctrl+";
+  const commands: StudioCommand[] = [
+    ...VIEW_IDS.map((id) => ({
+      id: `view-${id}`,
+      ...STUDIO_VIEWS[id],
+      run: () => setActiveTab(id),
+    })),
+    { id: "new-project", label: "新建项目", search: "new create project", run: handleCreateProject },
+    ...(project ? [{ id: "reload-project", label: "重新载入当前项目", search: "reload project", run: reloadActiveProject }] : []),
+    {
+      id: "toggle-sidebar",
+      label: sidebarCollapsed ? "展开侧栏" : "收起侧栏",
+      detail: `${shortcutModifier}B`,
+      icon: SIDEBAR_ICON,
+      run: toggleSidebar,
+    },
+    ...projects.map((item) => ({
+      id: item.id,
+      label: item.title || "未命名项目",
+      detail: item.templateName,
+      run: () => {
+        handleSelectProject(item.id);
+        setActiveTab("workspace");
+      },
+    })),
+  ];
+
+  /** Settings, Studio and Library are cross-project pages (no project title box needed). */
+  const projectHeader =
+    project !== null && activeTab !== "settings" && activeTab !== "studio" && activeTab !== "library";
+
+  const runningStageLabel = activeRunForProject
+    ? STAGE_LABELS[activeRunForProject.currentStage] || activeRunForProject.currentStage || "准备中"
+    : "";
+
+  return (
+    <div className={`app-shell${sidebarCollapsed ? " sidebar-collapsed" : ""}`}>
+      <Sidebar
+        collapsed={sidebarCollapsed}
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        projects={projects}
+        selectedProjectId={selectedProjectId}
+        onSelectProject={handleSelectProject}
+        onCreateProject={handleCreateProject}
+        onDeleteProject={handleDeleteProject}
+        envStatus={envStatus}
+        envCheckFailed={envCheckFailed}
+        runningProjectIds={runningProjectIds}
+      />
+
+      <main className="main-area" aria-label={STUDIO_VIEWS[activeTab].label}>
+        <header className="topbar">
+          <div className="topbar-title-group">
+            <button
+              type="button"
+              className="btn btn-ghost btn-icon"
+              aria-label={sidebarCollapsed ? "展开侧栏" : "收起侧栏"}
+              aria-controls="sidebar-projects-and-environment"
+              aria-expanded={!sidebarCollapsed}
+              title={`${sidebarCollapsed ? "展开" : "收起"}侧栏（${shortcutModifier}B）`}
+              onClick={toggleSidebar}
+            >
+              <StudioIcon source={SIDEBAR_ICON} />
+            </button>
+            <div className="topbar-heading">
+              <div className="topbar-eyebrow">
+                {projectHeader && project ? (
+                  <>
+                    <span>{STUDIO_VIEWS[activeTab].label}</span>
+                    <span className="topbar-eyebrow-sep" aria-hidden="true">
+                      /
+                    </span>
+                    <span className="mono">{project.templateName}</span>
+                  </>
+                ) : (
+                  <span>PaperOrchestra Studio</span>
+                )}
+              </div>
+              {projectHeader && project ? (
+                <input
+                  className="project-title-input"
+                  value={project.title}
+                  onChange={(e) => handleProjectChange({ title: e.target.value })}
+                  placeholder="输入项目名称…"
+                  aria-label="项目名称"
+                />
+              ) : (
+                <div className="topbar-title">
+                  {activeTab === "settings" || activeTab === "studio" || activeTab === "library"
+                    ? STUDIO_VIEWS[activeTab].label
+                    : "论文写作工作台"}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="topbar-actions">
+            <button
+              type="button"
+              className="btn btn-ghost topbar-command"
+              onClick={() => setCommandOpen(true)}
+              aria-haspopup="dialog"
+              aria-label={`快速跳转（${shortcutModifier}K）`}
+              title={`快速跳转（${shortcutModifier}K）`}
+            >
+              <StudioIcon source={SEARCH_ICON} /> <span>快速跳转</span>
+              <kbd>{shortcutModifier}K</kbd>
+            </button>
+            {!projectHeader && activeRunForProject && (
+              <button
+                type="button"
+                className="run-indicator"
+                onClick={() => setActiveTab("runs")}
+                title="查看运行日志"
+              >
+                <Loader2 size={13} className="spin" />
+                生成中 · {runningStageLabel}
+              </button>
+            )}
+            {projectHeader && project && (
+              <>
+                <span
+                  className={`save-state save-state-${saveState}`}
+                  role="status"
+                  aria-live="polite"
+                >
+                  {saveState === "saving" ? (
+                    <Loader2 size={13} className="spin" />
+                  ) : saveState === "dirty" ? (
+                    <span className="dot dot-warn" />
+                  ) : (
+                    <Check size={13} />
+                  )}
+                  {saveState === "saving" ? "保存中…" : saveState === "dirty" ? "未保存" : "已保存"}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={handleFlushSave}
+                  disabled={saveState === "saving"}
+                  title={`保存到本地数据库（${shortcutModifier}S）`}
+                >
+                  <Save size={14} strokeWidth={1.75} /> 保存
+                </button>
+                <span className="topbar-sep" aria-hidden="true" />
+                {activeRunForProject ? (
+                  <>
+                    <button
+                      type="button"
+                      className="run-indicator"
+                      onClick={() => setActiveTab("runs")}
+                      title="查看运行日志"
+                    >
+                      <Loader2 size={13} className="spin" />
+                      生成中 · {runningStageLabel}
+                    </button>
+                    {/* The run header on the runs page has its own stop button. */}
+                    {!(activeTab === "runs" && selectedRun?.id === activeRunForProject.id) && (
+                      <button
+                        type="button"
+                        className="btn btn-danger"
+                        onClick={() => handleStopRun(activeRunForProject.id)}
+                      >
+                        <Square size={12} fill="currentColor" /> 停止生成
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <button type="button" className="btn btn-primary" onClick={handleStartRun} disabled={runPending}>
+                    {runPending ? <Loader2 size={13} className="spin" /> : <Play size={13} fill="currentColor" />}
+                    {runPending ? "启动中…" : "启动生成"}
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </header>
+
+        <section className="view-scroll">
+          <div style={{ display: activeTab === "studio" ? undefined : "none" }}>
+            <ResearchStudioView onApplyHandoff={handleApplyHandoff} onToast={showToast} />
+          </div>
+          {activeTab === "studio" ? null : activeTab === "settings" ? (
+            <SettingsView onEnvUpdated={refreshEnv} onToast={showToast} />
+          ) : activeTab === "library" ? (
+            <LibraryView activeProjectId={selectedProjectId} onToast={showToast} />
+          ) : projectError ? (
+            <div className="card empty-state" role="alert">
+              <p>{projectError}</p>
+              <button type="button" className="btn" onClick={retryProjectLoad}>重试</button>
+            </div>
+          ) : projectLoading && !project ? (
+            <div className="card empty-state" role="status">正在读取本地项目…</div>
+          ) : !project ? (
+            <div className="card empty-state empty-state-hero">
+              <div className="empty-state-mark" aria-hidden="true">
+                <BrandMark size={44} />
+              </div>
+              <h2 className="empty-state-title">还没有论文项目</h2>
+              <p>新建一个项目，填好研究思路和实验记录，就能从研究思路一路生成到 PDF。</p>
+              <div className="empty-state-actions">
+                <button type="button" className="btn btn-primary" onClick={handleCreateProject}>
+                  <Plus size={15} /> 新建项目
+                </button>
+              </div>
+            </div>
+          ) : activeTab === "workspace" ? (
+            <WorkspaceView
+              key={project.id}
+              project={project}
+              templates={envStatus?.templates ?? []}
+              envStatus={envStatus}
+              onChange={handleProjectChange}
+              onAddFigure={handleAddFigure}
+              onUpdateFigureCaption={handleUpdateFigureCaption}
+              onDeleteFigure={handleDeleteFigure}
+              onEnvUpdated={refreshEnv}
+              onOpenSettings={() => setActiveTab("settings")}
+              onToast={showToast}
+            />
+          ) : activeTab === "runs" ? (
+            <RunsView
+              runs={runs}
+              selectedRunId={selectedRunId}
+              onSelectRun={selectRun}
+              logs={logs}
+              onStopRun={handleStopRun}
+              onResumeRun={handleResumeRun}
+              onDeleteRun={handleDeleteRun}
+              onOpenArtifacts={(runId) => {
+                selectRun(runId);
+                setActiveTab("artifacts");
+              }}
+              onExportLatex={handleExportLatex}
+            />
+          ) : (
+            <ArtifactsView run={selectedRun} onExportLatex={handleExportLatex} onToast={showToast} />
+          )}
+        </section>
+      </main>
+
+      <StudioCommandDialog open={commandOpen} onClose={() => setCommandOpen(false)} commands={commands} />
+
+      {toast && (
+        <div
+          key={toast.msg}
+          className={`toast ${toast.isError ? "toast-error" : "toast-info"}`}
+          role={toast.isError ? "alert" : "status"}
+          aria-live={toast.isError ? "assertive" : "polite"}
+        >
+          <span className="toast-icon">
+            {toast.isError ? <AlertCircle size={16} /> : <CheckCircle2 size={16} />}
+          </span>
+          <span className="toast-msg">{toast.msg}</span>
+          <button
+            type="button"
+            className="toast-close"
+            aria-label="关闭提示"
+            onClick={() => setToast(null)}
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default App;

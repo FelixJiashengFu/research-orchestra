@@ -1,0 +1,14 @@
+{
+  "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
+  "name": "deepseek-harness",
+  "version": "0.12.0",
+  "description": "Coordinate coding and research in Git worktrees. Compare paired experiments, draft reviewed papers and verify integration commits with CI and runtime checks.",
+  "author": {
+    "name": "Jiasheng Fu",
+    "url": "https://github.com/FelixJiashengFu"
+  },
+  "repository": "https://github.com/FelixJiashengFu/worker-orchestrator",
+  "license": "MIT",
+  "mcpServers": "./.claude-plugin/mcp.json",
+  "keywords": ["deepseek", "parallel", "agents", "worktree", "orchestration", "multi-engine", "codex", "gemini", "opencode", "zcode", "kimi", "minimax"]
+}

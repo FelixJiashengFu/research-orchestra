@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 510" width="840" height="510" role="img" aria-labelledby="title desc" xml:lang="zh-CN">
+  <title id="title">CSV 解析器修复的任务依赖与验收</title>
+  <desc id="desc">edge 和 contract 并行。patch 等两份报告，audit 复核改动。要求返工时显式重试。集成提交通过独立复核、CI 和运行验证后才能预览和写回。</desc>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --paper: #ffffff;
+      --fill: #f6f8fa;
+      --ink: #1f2328;
+      --sub: #44515f;
+      --line: #afb8c1;
+      --wire: #576675;
+      --accent: #075da9;
+      --error: #a63831;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #0d1117;
+        --fill: #151b23;
+        --ink: #e6edf3;
+        --sub: #b1bdcb;
+        --line: #465360;
+        --wire: #94a3b2;
+        --accent: #80bbff;
+        --error: #f49489;
+      }
+    }
+    text { font: 18px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif; fill: var(--ink); }
+    .code, .id { font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; font-size: 18px; }
+    .id { fill: var(--accent); font-weight: 600; }
+    .note { fill: var(--sub); font-size: 16px; }
+    .box, .rule { shape-rendering: crispEdges; }
+    .box { fill: var(--fill); stroke: var(--line); }
+    .rule { fill: none; stroke: var(--line); }
+    .wire { fill: none; stroke: var(--wire); stroke-width: 1.5; }
+  </style>
+  <defs>
+    <marker id="arrow" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="9" refX="7" refY="4.5" orient="auto">
+      <path d="M0 0L8 4.5 0 9Z" fill="var(--wire)"/>
+    </marker>
+  </defs>
+  <rect width="840" height="510" fill="var(--paper)"/>
+  <text class="code" text-anchor="middle" x="420" y="25">plan → dispatch</text>
+  <g class="wire">
+    <path d="M420 35V47M216 47H624"/>
+    <path d="M216 47V64" marker-end="url(#arrow)"/>
+    <path d="M624 47V64" marker-end="url(#arrow)"/>
+    <path d="M216 132V149H624V132"/>
+    <path d="M420 149V165" marker-end="url(#arrow)"/>
+  </g>
+  <g id="edge">
+    <rect class="box" x="18" y="66" width="396" height="66"/>
+    <text class="id" x="36" y="92">edge</text>
+    <text class="note" x="396" y="92" text-anchor="end">Muse</text>
+    <text x="36" y="117">验证 "a,b" 能否解析成一个字段</text>
+  </g>
+  <g id="contract">
+    <rect class="box" x="426" y="66" width="396" height="66"/>
+    <text class="id" x="444" y="92">contract</text>
+    <text class="note" x="804" y="92" text-anchor="end">Codex</text>
+    <text x="444" y="117">核对现有接口、调用方和返回类型</text>
+  </g>
+  <g id="patch">
+    <rect class="box" x="102" y="167" width="636" height="46"/>
+    <path class="rule" d="M244 167v46"/>
+    <text class="id" x="120" y="196">patch</text>
+    <text x="262" y="196">Codex 修复解析器，补充回归测试</text>
+    <path class="wire" d="M420 213v22" marker-end="url(#arrow)"/>
+  </g>
+  <g id="audit">
+    <rect class="box" x="102" y="237" width="636" height="46"/>
+    <path class="rule" d="M244 237v46"/>
+    <text class="id" x="120" y="266">audit</text>
+    <text x="262" y="266">Muse 复核补丁，检查引号和空字段</text>
+    <path class="wire" d="M420 283v22" marker-end="url(#arrow)"/>
+  </g>
+  <g id="integrate">
+    <rect class="box" x="102" y="307" width="636" height="46"/>
+    <path class="rule" d="M244 307v46"/>
+    <text class="id" x="120" y="336">integrate</text>
+    <text x="262" y="336">合并已批准的改动，生成集成提交</text>
+    <path class="wire" d="M420 353v22" marker-end="url(#arrow)"/>
+  </g>
+  <g id="acceptance">
+    <rect class="box" x="102" y="377" width="636" height="46"/>
+    <path class="rule" d="M244 377v46"/>
+    <text class="id" x="120" y="406">acceptance</text>
+    <text x="262" y="406">对同一提交做独立复核、CI 和运行验证</text>
+    <path class="wire" d="M420 423v22" marker-end="url(#arrow)"/>
+  </g>
+  <g id="land">
+    <rect class="box" x="102" y="447" width="636" height="46"/>
+    <path class="rule" d="M244 447v46"/>
+    <text class="id" x="120" y="476">land</text>
+    <text x="262" y="476">预览差异，写回工作区，暂不提交</text>
+  </g>
+  <path class="wire" d="M738 260H803V190H740" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+  <text class="note code" x="789" y="230" text-anchor="end">retry</text>
+</svg>

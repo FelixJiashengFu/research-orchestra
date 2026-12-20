@@ -1,0 +1,11 @@
+{
+  "name": "paper-orchestra-pane",
+  "version": "0.3.0",
+  "description": "PaperOrchestra sidebar with workspace search, run comparison, reading queues and local library checks.",
+  "types": "./types/index.d.ts",
+  "author": {
+    "name": "FelixJiashengFu",
+    "url": "https://github.com/FelixJiashengFu"
+  },
+  "icon": "./.claude-plugin/icon.png"
+}

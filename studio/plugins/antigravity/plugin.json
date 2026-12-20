@@ -1,0 +1,21 @@
+{
+  "name": "paper-orchestra-studio",
+  "displayName": "PaperOrchestra Studio",
+  "version": "1.6.0",
+  "description": "Local scientific writing studio with a project map, 13 read-only analysis tools, manuscript and citation checks, library search, 19 LaTeX templates, SyncTeX, a multi-agent pipeline and offline HTML reports.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Open the project map, check my latest runs and show the library co-occurrence graph.",
+    "Run a 6-step deep read on this paper PDF and export an offline interactive Artifacts-style HTML report",
+    "Check PaperOrchestra environment, 20+ LLM provider readiness, Desktop bridge status, and run a Nature pre-submission audit"
+  ],
+  "author": {
+    "name": "FelixJiashengFu",
+    "url": "https://github.com/FelixJiashengFu"
+  },
+  "homepage": "https://github.com/FelixJiashengFu/paper-orchestra-studio",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/FelixJiashengFu/paper-orchestra-studio"
+  }
+}

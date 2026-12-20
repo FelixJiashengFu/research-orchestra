@@ -1,0 +1,24 @@
+{
+  "name": "paper-orchestra-studio",
+  "version": "1.6.0",
+  "description": "Local scientific writing studio with a project map, 13 read-only analysis tools, manuscript and citation checks, library search, 19 LaTeX templates, SyncTeX, a multi-agent pipeline and offline HTML reports.",
+  "displayName": "PaperOrchestra Studio",
+  "author": {
+    "name": "Felix Jiasheng Fu"
+  },
+  "repository": "https://github.com/FelixJiashengFu/paper-orchestra-studio",
+  "license": "Apache-2.0",
+  "keywords": [
+    "research",
+    "scientific-writing",
+    "latex",
+    "literature",
+    "paper-orchestra",
+    "studio"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "agents": [
+    "./agents/paper-orchestra-auditor.md"
+  ]
+}

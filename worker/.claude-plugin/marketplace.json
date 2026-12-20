@@ -1,0 +1,14 @@
+{
+  "name": "deepseek-harness",
+  "description": "Worker Orchestrator coordinates coding, experiments and mathematical research with independent review.",
+  "owner": {
+    "name": "Jiasheng Fu"
+  },
+  "plugins": [
+    {
+      "name": "deepseek-harness",
+      "source": "./",
+      "description": "Plan scoped Git work, investigate mathematical questions and compare paired experiments in a local workbench."
+    }
+  ]
+}

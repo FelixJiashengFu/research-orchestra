@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 236" width="840" height="236" role="img" aria-labelledby="title desc">
+  <title id="title">Worker Orchestrator architecture</title>
+  <desc id="desc">Hosts connect to the Deno MCP server. A local Hub is optional. Rust policy runs as WebAssembly. Deno manages worker adapters, Git worktrees, local records and the panel.</desc>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --paper: #ffffff;
+      --fill: #f6f8fa;
+      --ink: #1f2328;
+      --sub: #44515f;
+      --line: #afb8c1;
+      --wire: #576675;
+      --accent: #075da9;
+      --error: #a63831;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #0d1117;
+        --fill: #151b23;
+        --ink: #e6edf3;
+        --sub: #b1bdcb;
+        --line: #465360;
+        --wire: #94a3b2;
+        --accent: #80bbff;
+        --error: #f49489;
+      }
+    }
+    text { font: 18px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif; fill: var(--ink); }
+    .code, .id { font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; font-size: 18px; }
+    .id { fill: var(--accent); font-weight: 600; }
+    .note { fill: var(--sub); font-size: 16px; }
+    .box, .rule { shape-rendering: crispEdges; }
+    .box { fill: var(--fill); stroke: var(--line); }
+    .rule { fill: none; stroke: var(--line); }
+    .wire { fill: none; stroke: var(--wire); stroke-width: 1.5; }
+    .mid { text-anchor: middle; }
+  </style>
+  <rect width="840" height="236" fill="var(--paper)"/>
+  <g class="mid">
+    <text x="420" y="26">Codex · Claude Code · OpenCode · Antigravity · DSH</text>
+    <path class="wire" d="M420 38V66"/>
+    <g>
+      <rect class="box" x="18" y="66" width="804" height="52"/>
+      <text x="420" y="99"><tspan class="id">harness</tspan><tspan dx="20">Deno MCP server · optional local Hub</tspan></text>
+    </g>
+    <path class="wire" d="M420 118V154M146 154V136H694V154"/>
+    <g>
+      <rect class="box" x="18" y="154" width="256" height="67"/>
+      <text class="id" x="146" y="181">Rust / Wasm</text>
+      <text class="note" x="146" y="205">Scheduling and policy</text>
+    </g>
+    <g>
+      <rect class="box" x="292" y="154" width="256" height="67"/>
+      <text class="id" x="420" y="181">Worker adapters</text>
+      <text class="note" x="420" y="205">CLI · ACP · Cloud</text>
+    </g>
+    <g>
+      <rect class="box" x="566" y="154" width="256" height="67"/>
+      <text class="id" x="694" y="181">Local state</text>
+      <text class="note" x="694" y="205">Git worktrees · Logs · Panel</text>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,40 @@
+{
+  "name": "paper-orchestra-studio",
+  "version": "1.6.0",
+  "description": "Local scientific writing studio with a project map, 13 read-only analysis tools, manuscript and citation checks, library search, 19 LaTeX templates, SyncTeX, a multi-agent pipeline and offline HTML reports.",
+  "author": {
+    "name": "FelixJiashengFu",
+    "url": "https://github.com/FelixJiashengFu"
+  },
+  "homepage": "https://github.com/FelixJiashengFu/paper-orchestra-studio",
+  "repository": "https://github.com/FelixJiashengFu/paper-orchestra-studio",
+  "license": "Apache-2.0",
+  "keywords": [
+    "academic-writing",
+    "latex",
+    "research",
+    "literature-review",
+    "mcp"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "PaperOrchestra Studio",
+    "shortDescription": "Write, audit and submit research papers with a local multi-agent LaTeX workbench.",
+    "longDescription": "Local scientific writing studio with a project map, 13 read-only analysis tools, manuscript and citation checks, library search, 19 LaTeX templates, SyncTeX, a multi-agent pipeline and offline HTML reports.",
+    "developerName": "FelixJiashengFu",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
+    "websiteURL": "https://github.com/FelixJiashengFu/paper-orchestra-studio",
+    "defaultPrompt": [
+      "Check my workspace, compare recent runs and show what is missing before submission",
+      "Run a full pre-submission audit on my latest paper run",
+      "Triage these reviews and draft a point-by-point response letter"
+    ],
+    "logo": "./assets/logo.svg"
+  }
+}
