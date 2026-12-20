@@ -1,6 +1,9 @@
 """Test the offline bridge with actual PaperOrchestra modules and a one-pair study."""
 
 import json
+import os
+import sqlite3
+from unittest.mock import patch
 from pathlib import Path
 import sys
 import tempfile
@@ -96,6 +99,56 @@ class PaperTests(unittest.TestCase):
             with self.subTest(line=line):
                 issue, = self.preview(draft="[S1]\n" + line)["issues"]
                 self.assertEqual((issue["code"], issue["line"], issue["round"]), ("metric-mismatch", 2, 1))
+
+    def isolated_studio(self):
+        home = Path(self.bundle).parent / "home"
+        home.mkdir()
+        db = home / "isolated.db"
+        env = dict(HOME=str(home), USERPROFILE=str(home), PAPER_ORCHESTRA_DB=str(db),
+                   PAPER_ORCHESTRA_PLUGIN_DATA=str(home / "data"))
+        self.enterContext(patch.dict(os.environ, env, clear=True))
+        return db
+
+    def test_project_requires_clean_pinned_draft_before_access(self):
+        db = self.isolated_studio()
+        request = dict(action="save-project", packet=self.packet)
+        with self.assertRaisesRegex(ValueError, "manifest"):
+            paper.process(request)
+        request.update(expectedManifestSha256=self.preview()["manifestSha256"])
+        self.packet["draft"] = "Broken [R2]"
+        with self.assertRaisesRegex(ValueError, "Preview changed"):
+            paper.process(request)
+        request.update(expectedManifestSha256=self.preview()["manifestSha256"])
+        with self.assertRaisesRegex(ValueError, "Resolve manuscript"):
+            paper.process(request)
+        self.assertFalse(db.exists())
+        self.assertFalse((db.parent / "data").exists())
+
+    def test_create_and_reuse_studio_project_without_overwriting_edits(self):
+        db = self.isolated_studio()
+        self.packet["draft"] = "用户补充 [S1] [R1]"
+        pin = self.preview()["manifestSha256"]
+        request = dict(action="save-project", packet=self.packet, expectedManifestSha256=pin)
+        saved = paper.process(request)
+        self.assertFalse(saved["reused"])
+        self.assertEqual(paper.process(request), dict(saved, reused=True))
+        conn = sqlite3.connect(db)
+        self.addCleanup(conn.close)
+        project, = conn.execute(
+            "SELECT id, title, template_name, idea_markdown, experimental_log_markdown, use_plotting FROM projects"
+        )
+        self.assertEqual(project[:3], (saved["projectId"], self.packet["goal"], "cvpr2025"))
+        self.assertIn(self.packet["draft"], project[3])
+        self.assertIn(pin, project[4])
+        self.assertEqual(project[5], 0)
+        with conn:
+            conn.execute("UPDATE projects SET idea_markdown = 'Manual edits'")
+        new = paper.process(request)
+        self.assertFalse(new["reused"])
+        self.assertNotEqual(new["projectId"], saved["projectId"])
+        old = conn.execute("SELECT idea_markdown FROM projects WHERE id = ?", (saved["projectId"],)).fetchone()
+        self.assertEqual(old, ("Manual edits",))
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM runs").fetchone(), (0,))
 
     def test_untrusted_tex_is_literal_and_brackets_cannot_set_row_spacing(self):
         text = r"\input{bad} #$%^&*_~ ^^"

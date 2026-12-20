@@ -5,6 +5,7 @@ import {
   packagePaper,
   paperPreview,
   paperVenues,
+  saveProject,
   verifyPaper,
 } from "../worker/server/paper.ts";
 import type { Row } from "../worker/server/rpc.ts";
@@ -21,6 +22,7 @@ deno task verify --input study.zip [--manifest SHA256]
 For any paper source, add --draft manuscript.md, --goal "Question",
 --venue TEMPLATE, --json for the full preview or --output NEW.zip to
 export a verified snapshot. Add --manifest SHA256 to require a prior preview.
+Use --save-project --manifest SHA256 to store checked inputs in Studio.
 No network searches, writing models or worker dispatch.`;
 
 function required(value: string | undefined, option: string) {
@@ -57,6 +59,7 @@ async function main() {
       draft: str,
       goal: str,
       "run-id": str,
+      "save-project": { type: "boolean" },
       head: str,
     },
   });
@@ -96,6 +99,16 @@ async function main() {
     });
   }
   if (v.draft) data.draft = await read(v.draft, 1_048_576);
+  if (v["save-project"]) {
+    if (v.output) throw new Error("Use --output or --save-project separately");
+    return print(
+      await saveProject({
+        ...data,
+        manifestSha256: required(v.manifest, "manifest"),
+        confirm: true,
+      }),
+    );
+  }
   const report = await paperPreview(data);
   if (v.manifest && v.manifest !== report.manifestSha256) {
     throw new Error("Preview differs from the specified manifest");

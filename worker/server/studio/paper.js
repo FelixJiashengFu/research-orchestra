@@ -200,6 +200,34 @@ function reviewActions({ $, api, confirmAction, download, toast }, state, run) {
     const snapshot = state.preview;
     if (snapshot?.review) download("paper-review.json", snapshot.review.batch);
   };
+  $("paper-project").onclick = () => {
+    const snapshot = state.preview;
+    if (!snapshot) return;
+    if (snapshot.issues.some((i) => i.severity === "error")) {
+      toast("请先修复稿件中的错误并重新检查。");
+      return;
+    }
+    confirmAction(
+      "保存到 PaperOrchestra Studio？",
+      "将「" + snapshot.title +
+        "」的稿件、来源、实验记录和所选模板存入本机 Studio 项目库。相同版本会复用已有项目。不会覆盖旧稿，也不会启动模型。",
+      "保存项目",
+      () =>
+        run("正在写入本机 Studio 项目库…", async () => {
+          if (snapshot !== state.preview) return;
+          const project = await api("paper-project", state.payload);
+          const message = project.reused
+            ? "此版本已在项目库中"
+            : "已保存到本机项目库";
+          $("paper-saved").textContent = message + " · " + project.title +
+            " · " + project.projectId +
+            "。在 Studio 的项目列表中按标题查找，或用 po_projects 读取这个编号。";
+          $("paper-saved").hidden = false;
+          state.modified = false;
+          toast(message);
+        }, false),
+    );
+  };
   $("paper-bundle").onclick = () => {
     const snapshot = state.preview;
     if (!snapshot) return;
@@ -316,7 +344,7 @@ export function bindPaper(helpers) {
     $("paper-audit").disabled = busy || !title.value.trim() ||
       !editor.value.trim();
     title.readOnly = editor.readOnly = venue.disabled = busy;
-    $("paper-bundle").disabled = !ready;
+    $("paper-project").disabled = $("paper-bundle").disabled = !ready;
     $("paper-plan").disabled = $("paper-prepare").disabled = !ready;
     $("paper-prepare").hidden = !!state.prepared || !!state.started;
     $("paper-start").disabled = !ready || !state.prepared;
@@ -348,6 +376,7 @@ export function bindPaper(helpers) {
   function invalidate() {
     state.preview = state.payload = state.prepared = null;
     state.started = false;
+    $("paper-saved").hidden = true;
     $("paper-ready").hidden =
       $("paper-review").hidden =
       $("paper-guide").hidden =

@@ -1285,6 +1285,7 @@ input[type=checkbox] {
 }
 #paper-error:not(:empty),
 #paper-progress:not(:empty),
+#paper-saved,
 #paper-dispatched {
   background: var(--surface);
   padding: 12px 18px;

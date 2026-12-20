@@ -10,6 +10,7 @@ import {
   paperPreview,
   paperVenues,
   prepareReview,
+  saveProject,
 } from "./paper.ts";
 import { analyzeTable } from "./measurements.ts";
 import { object, type Row } from "./rpc.ts";
@@ -133,12 +134,14 @@ async function action(
 ) {
   const privileged = permitted(req);
   if (
-    ["paper", "paper-bundle", "paper-venues", "paper-review"].includes(name)
+    ["paper", "paper-bundle", "paper-venues", "paper-review", "paper-project"]
+      .includes(name)
   ) {
     if (!privileged) return error("请使用专用工作台链接。", 403);
     if (name === "paper-venues") return json(paperVenues());
     if (name === "paper") return json(await paperPreview(a));
     if (a.confirm !== true) return error("请先确认本次操作。", 403);
+    if (name === "paper-project") return json(await saveProject(a));
     if (name === "paper-review") {
       const secret = launchSecret;
       const review = await prepareReview(a);

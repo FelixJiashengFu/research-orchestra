@@ -168,7 +168,20 @@ async function adapter<T>(payload: Row, args: string[] = []): Promise<T> {
     throw new Error("请缩小稿件或实验数据。");
   }
   const env: Record<string, string> = {};
-  for (const key of ["PATH", "SystemRoot", "TEMP", "TMP", "TMPDIR"]) {
+  const keys = ["PATH", "SystemRoot", "TEMP", "TMP", "TMPDIR"];
+  // Only an explicitly confirmed save may access the configured project store.
+  if (payload.action === "save-project") {
+    keys.push(
+      "HOME",
+      "USERPROFILE",
+      "LOCALAPPDATA",
+      "APPDATA",
+      "PAPER_ORCHESTRA_PLUGIN_DATA",
+      "PAPER_ORCHESTRA_DB",
+      "PAPER_ORCHESTRA_STUDIO_DATA_DIR",
+    );
+  }
+  for (const key of keys) {
     const value = Deno.env.get(key);
     if (value) env[key] = value;
   }
@@ -323,6 +336,24 @@ export async function packagePaper(a: Row) {
   }
 }
 
+export async function saveProject(a: Row) {
+  const pin = confirmed(a);
+  const packet = await paperPacket(a);
+  return await adapter<
+    {
+      projectId: string;
+      title: string;
+      venue: string;
+      manifestSha256: string;
+      reused: boolean;
+    }
+  >({
+    action: "save-project",
+    packet,
+    expectedManifestSha256: pin,
+  });
+}
+
 export async function prepareReview(a: Row) {
   const pin = confirmed(a);
   const packet = await paperPacket(a);
@@ -360,7 +391,7 @@ export async function prepareReview(a: Row) {
 export const paperTool = {
   name: "paper",
   description:
-    "Research Orchestra: preview and audit a draft against recomputed paired evidence or a reviewed study snapshot. Use the identical inputs and returned manifestSha256 with confirm:true for a local BagIt bundle or prepared report-only review workspace. No workers or models are launched.",
+    "Research Orchestra: preview and audit a draft against recomputed paired evidence or a reviewed study snapshot. Use the identical inputs and returned manifestSha256 with confirm:true for a local BagIt bundle, a new Studio library project (save-project), or a report-only review workspace. No workers or models are launched.",
   inputSchema: {
     type: "object",
     additionalProperties: false,
@@ -368,7 +399,7 @@ export const paperTool = {
     properties: {
       action: {
         type: "string",
-        enum: ["venues", "preview", "bundle", "prepare-review"],
+        enum: ["venues", "preview", "bundle", "prepare-review", "save-project"],
       },
       source: { type: "string", enum: ["demo", "table", "run", "evidence"] },
       runId: { type: "string" },
@@ -405,6 +436,7 @@ export async function paperOperation({ action, ...a }: Row) {
   if (workerDepth()) throw new Error("Coordinator only");
   if (action === "venues") return paperVenues();
   if (action === "preview") return await paperPreview(a);
+  if (action === "save-project") return await saveProject(a);
   if (action === "prepare-review") return await prepareReview(a);
   if (action !== "bundle") throw new Error("Unknown paper action");
   const bytes = await packagePaper(a);

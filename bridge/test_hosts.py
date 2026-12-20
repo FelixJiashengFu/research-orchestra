@@ -62,8 +62,15 @@ class HostTests(unittest.TestCase):
                             req["arguments"].update(action="bundle", manifestSha256=pin, confirm=True)
                             result = invoke("tools/call", req)
                             path = json.loads(result["content"][0]["text"])["path"]
+                            req["arguments"]["action"] = "save-project"
+                            project_id = json.loads(invoke("tools/call", req)["content"][0]["text"])["projectId"]
                         elif name == "orchestra_papers":
                             self.assertIn("po_research_bundle", names)
+                            get = {"name": "po_projects", "arguments": {"action": "get", "project_id": project_id}}
+                            project = json.loads(invoke("tools/call", get)["content"][0]["text"])["project"]
+                            self.assertIn(pin, project["experimental_log_markdown"])
+                            self.assertEqual(project["template_name"], "cvpr2025")
+                            self.assertEqual(project["runs"], [])
                             req = {"name": "po_research_bundle", "arguments": {
                                 "action": "verify", "bundle_path": path, "expected_manifest_sha256": pin}}
                             result = invoke("tools/call", req)

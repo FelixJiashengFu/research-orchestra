@@ -62,7 +62,12 @@
         "DS_WORKERS_DEPTH",
         "DS_WORKERS_MAX_DEPTH",
         "DS_WORKERS_NESTED",
-        "ORCHESTRA_PYTHON"
+        "ORCHESTRA_PYTHON",
+        "PAPER_ORCHESTRA_PLUGIN_DATA",
+        "PAPER_ORCHESTRA_DB",
+        "PAPER_ORCHESTRA_STUDIO_DATA_DIR",
+        "LOCALAPPDATA",
+        "APPDATA"
       ],
       "default_tools_approval_mode": "approve",
       "startup_timeout_sec": 30,
@@ -85,7 +90,9 @@
         "PO_GOOGLE_DRIVE_DIR",
         "APPDATA",
         "PO_HOST_AGENT",
-        "PO_HOST_AGENT_STRICT"
+        "PO_HOST_AGENT_STRICT",
+        "PAPER_ORCHESTRA_STUDIO_DATA_DIR",
+        "LOCALAPPDATA"
       ],
       "startup_timeout_sec": 30,
       "tool_timeout_sec": 300

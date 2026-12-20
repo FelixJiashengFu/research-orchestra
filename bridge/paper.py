@@ -8,12 +8,15 @@ nor recorded commands are interpreted as paths or executed here.
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
 from decimal import Decimal, InvalidOperation
 import json
 from pathlib import Path
 import re
+import sqlite3
 import sys
 import tempfile
+import time
 
 STUDIO = Path(__file__).resolve().parents[1] / "studio"
 BACKEND = STUDIO / "paper-orchestra"
@@ -265,6 +268,57 @@ def materials(packet: dict, ledger: dict, venue: dict, draft: str, title: str) -
     }
 
 
+def save_project(title: str, venue: str, files: dict[str, str], pin: str) -> dict:
+    # Import only after checking both the manifest and the manuscript. Creating
+    # the Studio context can create its application database on first use.
+    from paper_orchestra_mcp import RuntimeContext, tool_projects
+
+    class ProjectContext(RuntimeContext):
+        transaction = None
+
+        def _find_env_file(self, home, repo_dir):
+            # Saving two text fields needs no provider credentials.
+            return None
+
+        def connect(self):
+            if self.transaction is not None:
+                return nullcontext(self.transaction)
+            return super().connect()
+
+    idea = files["idea_sparse.md"]
+    log = files["experimental_log.md"] + f"\nResearch Orchestra manifest SHA-256 · {pin}\n"
+    # Two first launches can race Studio's journal-mode initialization,
+    # which may fail immediately even with SQLite's busy timeout.
+    deadline = time.monotonic() + 2
+    while True:
+        try:
+            ctx = ProjectContext()
+            break
+        except sqlite3.OperationalError as exc:
+            if getattr(exc, "sqlite_errorcode", None) != sqlite3.SQLITE_BUSY or time.monotonic() >= deadline:
+                raise
+            time.sleep(0.05)
+    with ctx.connect() as conn:
+        # Serialize selection and creation even across separate CLI processes.
+        conn.execute("BEGIN IMMEDIATE")
+        match = conn.execute(
+            "SELECT id FROM projects WHERE title = ? AND template_name = ? "
+            "AND idea_markdown = ? AND experimental_log_markdown = ? ORDER BY id LIMIT 1",
+            (title, venue, idea, log),
+        ).fetchone()
+        if match is not None:
+            project_id = match["id"]
+        else:
+            ctx.transaction = conn
+            project = tool_projects(ctx, {
+                "action": "create", "title": title, "template_name": venue, "use_plotting": False,
+                "idea_markdown": idea, "experimental_log_markdown": log,
+            })["project"]
+            project_id = project["id"]
+    return {"projectId": project_id, "title": title, "venue": venue,
+            "manifestSha256": pin, "reused": match is not None}
+
+
 def process(request: dict, output: str | None = None, source: str | None = None) -> dict:
     action = request["action"]
     bag = {}
@@ -272,7 +326,9 @@ def process(request: dict, output: str | None = None, source: str | None = None)
         bag["expected_manifest_sha256"] = request["expectedManifestSha256"]
     if action == "verify" and source and not output:
         return po_research_bundle.run(dict(bag, action="verify", bundle_path=source))
-    if action not in ("preview", "bundle") or (action == "bundle") != bool(output) or source:
+    if action == "save-project" and "expectedManifestSha256" not in request:
+        raise ValueError("Saving a Studio project requires a checked manifest")
+    if action not in ("preview", "bundle", "save-project") or (action == "bundle") != (output is not None) or source is not None:
         raise ValueError("Use --input for verify and --output for bundle only")
     packet = request["packet"]
     ledger = ledger_for(packet)
@@ -297,6 +353,10 @@ def process(request: dict, output: str | None = None, source: str | None = None)
         result = po_research_bundle.run(bag)
         if not result["ok"]:
             raise ValueError("Preview changed. Recheck the draft and evidence.")
+        if action == "save-project":
+            if any(issue["severity"] == "error" for issue in review["issues"]):
+                raise ValueError("Resolve manuscript errors before saving a Studio project")
+            return save_project(title.strip(), venue["venue"], files, result["manifestSha256"])
         return {"title": title, "draft": draft, "issues": review["issues"], "files": names,
                 "manifestSha256": result["manifestSha256"], "ledger": ledger,
                 "venue": venue["venue"], "venueNote": venue["venueNote"]}
@@ -317,7 +377,7 @@ def main() -> None:
 if __name__ == "__main__":
     try:
         main()
-    except (ValueError, OSError, RecursionError) as exc:
+    except (ValueError, OSError, RuntimeError, sqlite3.Error) as exc:
         sys.exit(f"PaperOrchestra: {exc}")
     except (KeyError, TypeError, AttributeError, IndexError):
         sys.exit("Invalid paper packet. Supply a complete, assessed Worker study.")

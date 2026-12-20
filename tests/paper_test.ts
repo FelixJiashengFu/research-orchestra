@@ -3,6 +3,8 @@ import { fileURLToPath } from "node:url";
 
 const scratch = Deno.makeTempDirSync({ prefix: "orchestra-tests-" });
 Deno.env.set("DS_WORKERS_HOME", scratch);
+Deno.env.set("PAPER_ORCHESTRA_PLUGIN_DATA", scratch);
+Deno.env.set("PAPER_ORCHESTRA_DB", scratch + "/test.db");
 Deno.env.set("DS_WORKERS_DEPTH", "0");
 Deno.env.set("DS_WORKERS_NESTED", "off");
 Deno.env.set(
@@ -19,6 +21,19 @@ Deno.env.set(
       "-A",
       "--no-config",
       fileURLToPath(new URL("../worker/test/study-worker.ts", import.meta.url)),
+    ],
+  }, {
+    id: "offline-review",
+    label: "Review fixture",
+    bin: Deno.execPath(),
+    kind: "generic",
+    eventFormat: "plain",
+    promptDelivery: "stdin",
+    prefixArgs: [
+      "run",
+      "--allow-read",
+      "--no-config",
+      fileURLToPath(new URL("./review_fixture.ts", import.meta.url)),
     ],
   }]),
 );
@@ -150,7 +165,13 @@ Deno.test("authenticated workbench, single-purpose local exports and explicit re
     });
   try {
     for (
-      const name of ["paper", "paper-venues", "paper-bundle", "paper-review"]
+      const name of [
+        "paper",
+        "paper-venues",
+        "paper-bundle",
+        "paper-review",
+        "paper-project",
+      ]
     ) {
       const res = await send(name, demo, "invalid");
       assert.equal(res.status, 403);
@@ -158,6 +179,17 @@ Deno.test("authenticated workbench, single-purpose local exports and explicit re
     }
     const info = await (await send("paper", demo)).json();
     const preview = { ...demo, manifestSha256: info.manifestSha256 };
+    const unconfirmed = await send("paper-project", preview);
+    assert.equal(unconfirmed.status, 403);
+    await unconfirmed.body?.cancel();
+    const project =
+      await (await send("paper-project", { ...preview, confirm: true })).json();
+    assert(project.projectId, project.error);
+    assert.equal(project.reused, false);
+    const same =
+      await (await send("paper-project", { ...preview, confirm: true })).json();
+    assert.equal(same.projectId, project.projectId);
+    assert.equal(same.reused, true);
     const blocked = await send("paper-review", preview);
     assert.equal(blocked.status, 403);
     await blocked.body?.cancel();
@@ -251,6 +283,28 @@ Deno.test("import keeps normalized DOI numbering, full goals, and editable broke
   const fixed = await paperPreview({ ...a, draft: "[S2] [R1]" });
   assert.deepEqual(fixed.issues, []);
   assert.equal(fixed.kind, "evidence");
+});
+
+Deno.test("prepared review fans out in separate worktrees and the editor gets both reports", async () => {
+  const { manifestSha256 } = await paperPreview(demo);
+  const { batch } = await prepareReview({
+    ...demo,
+    confirm: true,
+    manifestSha256,
+  });
+  const engine = "offline-review";
+  const runId = (await H.dispatch({
+    ...batch,
+    engine,
+    tasks: batch.tasks.map((task) => ({ ...task, engine })),
+  })).match(/run (\S+);/)![1];
+  try {
+    await H.wait({ runId, timeoutSec: 60 });
+    const reports = await H.result({ runId });
+    assert.match(reports, /combined-both-checks/);
+  } finally {
+    await H.cleanup({ runId, force: true, deleteLogs: true });
+  }
 });
 
 Deno.test("clean temporary projects", async () => {
