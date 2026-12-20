@@ -4,19 +4,21 @@
 
 # Research Orchestra · 研究工作台
 
+**简体中文**　·　[English](README.en.md)
+
 **让稿件里的每一个实验数字，都能查回对应的样本。**
 
 从研究设计、并行实验到论文核稿，使用同一份可复算的证据。
 
 [![Offline checks](https://github.com/FelixJiashengFu/research-orchestra/actions/workflows/integration.yml/badge.svg)](https://github.com/FelixJiashengFu/research-orchestra/actions/workflows/integration.yml)
-[![Plugin 0.3.0](https://img.shields.io/badge/plugin-0.3.0-0069da)](.codex-plugin/plugin.json)
+[![Plugin 0.4.0](https://img.shields.io/badge/plugin-0.4.0-0069da)](.codex-plugin/plugin.json)
 [![Deno 2](https://img.shields.io/badge/Deno-2-102c47)](deno.json)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-0069da)](bridge)
 [![License](https://img.shields.io/badge/license-Apache--2.0%20%2B%20MIT-00837b)](NOTICE)
 
-**[下载 macOS 独立版 · Apple Silicon](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.3.0/Research-Orchestra-0.3.0-macOS-arm64.dmg)** · [全部安装包与校验值](https://github.com/FelixJiashengFu/research-orchestra/releases/tag/v0.3.0) · [安装说明](docs/macOS.md)
+**[下载 macOS 独立版 · Apple Silicon](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.4.0/Research-Orchestra-0.4.0-macOS-arm64.dmg)** · [全部安装包与校验值](https://github.com/FelixJiashengFu/research-orchestra/releases/tag/v0.4.0) · [安装说明](docs/macOS.md)
 
-[快速体验](#快速体验) · [从表格到论文](#从表格到论文) · [写作与排版](docs/writing.md) · [智能体插件](#智能体插件) · [开发与验证](#开发与验证) · [纸鹤原图](docs/brand.md)
+[快速体验](#快速体验) · [核对一个样本](#核对一个样本) · [打开研究包续写](#打开研究包续写) · [从表格到论文](#从表格到论文) · [写作与排版](docs/writing.md) · [智能体插件](#智能体插件) · [开发与验证](#开发与验证) · [纸鹤原图](docs/brand.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png">
@@ -25,7 +27,13 @@
 
 </div>
 
-**0.3.0 · ChatGPT 订阅与 Mac App**　研究、数学成员、论文写作和独立复核统一使用通过 ChatGPT 登录的 Codex。没有可用的 ChatGPT 登录时仍可进行离线分析。模型任务遇到登录或用量问题会停止，禁用付费 API 密钥回退。使用方式和限额以[账号与工作区设置](https://developers.openai.com/codex/auth/)为准。
+**v0.4.0　中英切换、逐例核对、研究包续写**
+
+- **换语言，接着写。** 在侧栏底部或手机顶栏选择 `EN` / `中文`。Mac 菜单和工人面板同步切换。已有正文、原始表格、研究问题和证据保持原文。
+- **核对一条记录。** 从稿件点开 `[R2]`，按编号查样本，或只看变差的记录。修正前会标出差异，确认后只改对应行，还能撤销。
+- **从 ZIP 继续。** 工作台可直接打开 v0.3.0 和 v0.4.0 的研究包。先校验清单、复算原始观测，再恢复主题、模板和可编辑稿件。
+
+[查看英文界面](docs/images/home-en.png) · [逐例核对](docs/images/case-details.png) · [核稿差异](docs/images/repair.png) · [任务详情](docs/images/stage.png) · [版本记录](CHANGELOG.md)
 
 **研究概览**　输入研究问题即可预览任务分工。点击配对图上的「质控误差」切换模拟数据，再选「查看分析」定位加权拟合的逐例结果。按 `⌘ K` 或 `Ctrl K` 搜索页面与命令，侧栏底部可以切换深浅色。
 
@@ -53,17 +61,57 @@ cd research-orchestra
 deno task studio --open
 ```
 
-从概览打开 **论文工作室**，载入模拟示例。在正文的结果表里把 `3000` 改成 `300`，按 ⌘ Enter 或 Ctrl Enter。系统将标出有误的行，并把「复算数据与单位」排在汇总前。改回原值再检查，即可下载研究包或保存到 Studio 项目库。启动命令显示的私有链接可以控制派工，请勿分享。
+从概览打开 **论文工作室**，选择「载入示例」。在正文的结果表里把 `3000` 改成 `300`，按 ⌘ Enter 或 Ctrl Enter。系统将标出有误的行，并把「复算数据与单位」排在汇总前。改回原值再检查，即可下载研究包或保存到 Studio 项目库。启动命令显示的私有链接可以控制派工，请勿分享。
 
 | 想做的事 | 工作台入口 | 拿到的结果 |
 |---|---|---|
-| 从研究问题开始 | 研究设计 → 预览 → 确认派工 | 开题报告，或含方案、1–3 轮实验和独立复核的记录 |
+| 从研究问题开始 | 研究设计 → 点开阶段 → 创建本机研究 → 确认派工 | 开题报告，或含方案、1–3 轮实验和独立复核的记录 |
 | 直接使用实验表格 | 数据分析 → 计算配对差值 → 送到论文工作室 | 按样本编号复算的均值、改善值、差值标准差和胜负数 |
 | 使用已复核研究 | 运行与稿件 → 选择稿件 → 送到论文工作室 | 绑定运行编号与 Git 提交的正文、来源和轮次 |
 | 生成写作建议 | 论文工作室 → Codex 写作 → 确认 | 基于当前正文和数据汇总生成建议。可以保留原稿、另存建议或采用后重新核稿 |
 | 核稿与返工 | 论文工作室 → 重新检查 → 准备复核 | 按数值、引用、措辞分工的独立 Git 项目。启动复核需要再次确认 |
 | 继续编辑 | 论文工作室 → 保存到 Studio | 经确认后把问题、来源、正文、实验记录和模板写入本机项目库，返回项目编号 |
+| 续写已有稿件 | 论文工作室 → 打开研究包 ZIP | 原包完整性校验、可编辑正文、复算后的轮次与全新核稿结果 |
 | 进入正式写作 | 导出研究包 → [导入 Studio](docs/writing.md) | Markdown、通用 XeLaTeX 稿、证据和审查记录，以及选定模板的写作输入 |
+
+## 核对一个样本
+
+选概览里的「质控误差 → 查看分析」，打开加权拟合结果。6 对模拟样本中，5 对误差减小。点「变差」能找到唯一的反例 **QC-05**。该样本从 0.58 增至 0.62 mg/L。指标越低越好，所以改善值为 **−0.04 mg/L**。
+
+![逐例核对加权拟合的原始观测，选中 QC-05 后显示基线、方案、改善值和插入按钮](docs/images/case-details.png)
+
+1. 点「送到论文工作室 → 阅读预览」，再点 `[R2]` 打开这一轮观测。
+2. 选中 QC-05，点击「插入样本记录」。工作台生成以下独立行。
+
+```text
+[R2] case="QC-05" baseline=0.58 candidate=0.62 mg/L
+```
+
+3. 把 `0.62` 改成 `0.26`，按 `⌘ Enter` 或 `Ctrl Enter`。点检查意见定位原行，选择「对照并修正」查看差异。确认后重新检查，点击「撤销上次替换」可恢复修正前的内容。
+
+<details>
+<summary>查看核稿差异和实际修改范围</summary>
+
+![仅候选值有差异。原稿 0.26 与复算结果 0.62 的差异被高亮显示](docs/images/repair.png)
+
+结构化样本行要求双引号包围样本编号，并使用登记的单位。无法确认编号时，工作台提示检查原表，由作者选择正确的样本。
+
+</details>
+
+## 打开研究包续写
+
+在「论文工作室」或「运行与稿件」选择 **打开研究包 ZIP**，Mac 也可按 `⌘O`。可选填原包清单的 64 位 SHA-256。如果你要核对的是某一个特定版本，请使用另行保存的可信摘要。
+
+工作台先在本机验证 9 个文件，再按样本重新计算，核对归档的来源和统计。旧包的脚本不会运行。导入副本按外部证据处理，旧版运行的独立复核状态不会沿用。文件损坏或摘要不符时，编辑中的稿件保持原样。图形界面接受最大 8 MiB 的研究 ZIP。
+
+```sh
+deno task paper demo --language en --output first.zip
+deno task paper reopen --input first.zip --json
+deno task paper reopen --input first.zip --venue journal-rsc-pccp --output revision.zip
+deno task verify --input revision.zip
+```
+
+在 `reopen` 命令中，`--source-manifest` 对应原包，`--manifest` 对应新预览。两者可能不同。预览 JSON 同时给出 `originalManifestSha256` 与 `manifestSha256`。完整性只能确认文件与清单相符，作者身份、原始数据来源及结论仍需独立核实。
 
 ## 从表格到论文
 
@@ -91,8 +139,8 @@ deno task write --input study.zip --output artifacts/assay
 
 检查 `artifacts/assay/manuscript.md`、`ledger.json` 和 `raw_materials/`。最后一步会运行 Studio 原生输入预检。需要模型写作时请先阅读[环境、费用和数据流说明](docs/writing.md)。同名 ZIP 和已有输出目录不会被覆盖。
 
-- **纸面数字可复算。** 采用首列 `caseId`、第二列 `baseline`、其后 1–3 个方案的 CSV 或 TSV。方向选 `minimize` 或 `maximize`，正改善值表示候选更好。配对分析只描述输入样本。
-- **复核有边界。** `[S1]` 指向去重后的来源，`[R1]` 指向实验轮次。自动检查覆盖编号、原始七列汇总表、单独成行的 `[R1] improvement=3000 ms` 以及部分中英文措辞。自由文本的科学结论、引文是否支持论点仍需核实。
+- **纸面数字可复算。** 采用首列 `caseId`、第二列 `baseline`、其后 1–3 个方案的 CSV 或 TSV。方向选 `minimize` 或 `maximize`，正改善值表示候选更好。最多 1,000 对样本。搜索、排序和每页 12 对的筛选只影响显示，汇总与导出保留全量观测。
+- **复核有边界。** `[S1]` 指向去重后的来源，`[R1]` 指向实验轮次。自动检查覆盖编号、原始七列汇总表、单独成行的 `[R1] improvement=3000 ms`、带样本编号的基线和方案记录，以及部分中英文措辞。自由文本的科学结论、引文是否支持论点仍需核实。
 - **版本变了就重查。** 从运行进入时重读 Git 记录，检查上游尝试与复核结论。修改稿件、数据或模板会改变清单。导出和准备复核前需与预览时的清单一致。外部导入不会继承运行的复核状态。
 - **研究包保留证据。** 9 个文件包含逐例观测、来源、实验轮次、模板信息和稿件。Studio 使用 BagIt 校验完整性。包内不收集原始附件、任意本机路径或实验脚本，完整复现实验另用「运行与稿件」中的原始项目归档。
 
@@ -121,6 +169,8 @@ Claude Code 可在支持一步安装的版本中输入以下命令。
 
 ## 本机数据与模型
 
+研究、数学成员、论文写作和独立复核使用通过 ChatGPT 登录的 Codex。没有登录仍能离线分析和核稿。模型任务遇到登录或额度问题会停止，不会自动改用付费 API 密钥。使用方式和限额以[账号与工作区设置](https://developers.openai.com/codex/auth/)为准。
+
 默认研究目录为 `~/.research-orchestra`，可用 `DS_WORKERS_HOME` 指定独立目录。Studio 的文献库可以沿用本机数据，模型路由固定为 Codex 的 ChatGPT 登录。可用 `ORCHESTRA_PYTHON` 选择离线适配器的 Python 解释器。写作命令使用当前环境的 `python3`。
 
 预览、核稿、打包与复核项目准备都可离线完成。准备复核时，稿件、证据和检查数据合计上限为 1 MB。工作台复核默认用 Codex 和 50,000 Token 预算，在途调用可能超过预算。只在确认资料可以交给 OpenAI 后派工。登录状态不代表剩余额度。公共检索会发送检索词。分享研究包前请检查个人信息和授权。
@@ -134,7 +184,7 @@ deno task test:worker
 deno task test:studio
 ```
 
-[浏览器测试](tests/ui-smoke.mjs)另需 Playwright 和 Chromium。若 Playwright 已全局安装，在 macOS 或 Linux 可运行 `NODE_PATH="$(npm root -g)" deno task test:ui`。测试在临时工作区检查手机与桌面布局、快捷键、模板切换、稿件纠错和研究包校验，不调用模型。
+[浏览器测试](tests/ui-smoke.mjs)另需 Playwright 和 Chromium。若 Playwright 已全局安装，在 macOS 或 Linux 可运行 `NODE_PATH="$(npm root -g)" deno task test:ui`。测试在临时工作区检查手机与桌面布局、快捷键、两种语言、模板切换、逐例纠错、损坏包拒绝、研究包回读和跨窗口工人面板。额外安装 axe-core 并设置 `RO_A11Y=1` 即可复现 CI 的自动无障碍检查。测试不会调用模型。
 
 [集成测试](tests/paper_test.ts)用本机测试工人执行两轮 Git 实验，验证重试后旧稿失效，并实际运行 Studio 输入预检。[插件测试](bridge/test_hosts.py)启动两套宿主清单中的服务，在调度端创建研究包并保存项目，在 Studio 端校验并读回。
 
@@ -142,6 +192,7 @@ deno task test:studio
 |---|---|
 | [worker/server/paper.ts](worker/server/paper.ts) | 统一入口，复用 Rust/Wasm 复算与 Git 复核机制，按问题安排任务 |
 | [bridge/paper.py](bridge/paper.py) | 生成证据索引和写作材料，调用 Studio 模板、措辞检查和 BagIt 工具 |
+| [bridge/research_zip.py](bridge/research_zip.py) | 从校验后的研究包读取指定文本文件，为重新核稿和写作提供同一份材料 |
 | [bridge/launch.py](bridge/launch.py) | 逐文件校验，准备 Studio 工作目录，按需启动写作 |
 | [worker/](worker/) · [studio/](studio/) | 保留上游调度、数学研究、桌面编辑器、写作流水线和宿主适配器 |
 

@@ -1,0 +1,32 @@
+# Research Orchestra
+
+[中文使用指南](README.md) · [English guide](README.en.md)
+
+## 0.4.0 · 2026-12-20
+
+### 双语工作台与研究包续写
+
+- 在工作台、工人面板和原生 Mac 菜单之间同步中文或英文。语言偏好不包含任何研究资料。
+- 从论文预览点开实验轮次，按编号、改善方向和排序查找样本。每轮最多 1,000 对，统计和导出始终保留全量数据。
+- 支持核对带样本编号、基线值、方案值和单位的单行记录。检查结果可定位原文、比对差异、逐行修正和撤销。
+- 打开 v0.3.0 或 v0.4.0 的研究 ZIP，校验 9 个文件，再用原始观测复算并核对旧索引。导入件保留正文和模板，重新检查证据。
+- 支持按模板名或编号搜索，点击研究路线查看任务原文，按运行状态筛选进度。派工页面显示一次性确认的有效期。
+- 修复表格尾部的空字段、非零数值下溢、未登录时的派工状态、工人面板缩放溢出及后台任务的数据库连接释放问题。
+
+### Bilingual workbench and study archives
+
+- Switch the workbench, worker panel and Mac menus between Chinese and English without changing the open draft or data.
+- Inspect each sample behind a round, compare a suggested correction with the original line and undo the replacement. View filters leave the evidence intact.
+- Reopen verified v0.3.0 and v0.4.0 study ZIPs in the app or with `deno task paper reopen`. Imported drafts receive a fresh audit, with no inherited approval.
+- Search templates and runs, inspect task dependencies and see the dispatch deadline before starting work.
+- Reject empty trailing TSV cells, numeric underflow and ambiguous integer inputs. Release SQLite handles when local jobs finish, including stale attempts.
+
+### Compatibility
+
+[Apple Silicon DMG](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.4.0/Research-Orchestra-0.4.0-macOS-arm64.dmg) · [Release files](https://github.com/FelixJiashengFu/research-orchestra/releases/tag/v0.4.0)
+
+The Mac app requires macOS 13.5 or later. It is ad hoc signed and has not been notarized by Apple. Offline work remains independent of model login. Model tasks continue to use Codex with ChatGPT authentication.
+
+## 0.3.0 · 2026-12-20
+
+[首个独立 Mac 版与 ChatGPT 登录支持 · First standalone Mac app and ChatGPT sign-in](https://github.com/FelixJiashengFu/research-orchestra/releases/tag/v0.3.0)
