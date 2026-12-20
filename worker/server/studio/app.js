@@ -1,6 +1,7 @@
 // No frameworks or external assets. Every title, report and provider response
 // is untrusted text. Only the browser's own local API accepts actions.
 import { bindMath } from "./math.js";
+import { bindPaper } from "./paper.js";
 const $ = (id) => document.getElementById(id);
 const session = new URLSearchParams(location.hash.slice(1)).get("session");
 let tab = "design",
@@ -83,7 +84,9 @@ async function api(action, body = {}, signal) {
     body: JSON.stringify(body),
     signal,
   });
-  if (response.ok && action === "archive") return await response.blob();
+  if (response.ok && (action === "archive" || action === "paper-bundle")) {
+    return await response.blob();
+  }
   const value = await response.json();
   if (!response.ok) throw new Error(value.error || "请求未完成");
   return value;
@@ -152,6 +155,7 @@ function selectTab(id) {
   if (id === "history") loadRuns();
   if (id === "math") mathematics.show();
   else mathematics.hide();
+  if (id !== "paper") paper.hide();
   globalThis.scrollTo(0, 0);
 }
 for (const el of document.querySelectorAll("nav button")) {
@@ -773,7 +777,7 @@ function invalidate() {
   $("which").replaceChildren();
   $("which").hidden = true;
   $("analysis-results").replaceChildren();
-  for (const id of ["to-study", "to-math", "export-md", "export-json"]) {
+  for (const id of ["to-study", "to-math", "to-paper", "export-md", "export-json"]) {
     $(id).disabled = true;
   }
 }
@@ -791,7 +795,7 @@ async function compute() {
     );
     $("which").hidden = false;
     renderChart();
-    for (const id of ["to-study", "to-math", "export-md", "export-json"]) {
+    for (const id of ["to-study", "to-math", "to-paper", "export-md", "export-json"]) {
       $(id).disabled = false;
     }
   } catch (e) {
@@ -979,6 +983,7 @@ async function loadStatus() {
         "版本 " + report.head.slice(0, 12);
       $("manuscript").textContent = result.markdown;
       $("report-zip").hidden = !info.launch || !result.canArchive;
+      $("report-paper").hidden = !info.launch || result.kind !== "manuscript";
       $("report-export").hidden = $("manuscript").hidden = false;
     } else if (active) historyTimer = setTimeout(loadStatus, 2300);
   } catch (e) {
@@ -1060,7 +1065,12 @@ async function init() {
       (e) => [e.id, names[e.id] + (e.available ? "" : "（未检测到）")],
     );
     for (const id of ["lead", "reviewer"]) setOptions($(id), options);
-    if (!info.launch) $("preview-badge").textContent = "仅规划与分析";
+    if (!info.launch) {
+      $("preview-badge").textContent = "仅规划与分析";
+      $("to-paper").hidden = $("paper-demo").disabled = $("paper-import").disabled = true;
+      $("paper-error").textContent =
+        "请用本机研究工作台启动时提供的专用链接打开论文工作室。";
+    }
   } catch (e) {
     toast(e.message);
   }
@@ -1093,6 +1103,27 @@ const mathematics = bindMath({
     toast("已将数学记录作为待核对资料加入研究设计。");
   },
 });
+const paper = bindPaper({
+  $, api, button, text, download, confirmAction, selectTab, toast,
+  fmt, signed, trend, kindNames, svg, readFile, hasComparison: () => !!comparison,
+});
+$("open-paper").onclick = () => selectTab("paper");
+$("to-paper").onclick = () => {
+  if (!comparison) return;
+  const table = tableValues();
+  paper.open({
+    source: "table",
+    table,
+    ...(table.csv === csvSample
+      ? { goal: "模拟数据中的" + table.metric + "配对比较" }
+      : {}),
+  });
+};
+$("report-paper").onclick = () => {
+  if (report?.kind === "manuscript") {
+    paper.open({ source: "run", runId: selectedRun, head: report.head });
+  }
+};
 function mathDraft(question) {
   const open = () => {
     mathematics.fresh(question.slice(0, 16000));

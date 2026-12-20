@@ -5,6 +5,12 @@ import { math } from "./mathematics.ts";
 import { presentEngines, workerDepth } from "./engines.ts";
 import * as H from "./harness.ts";
 import { readJson } from "./http.ts";
+import {
+  packagePaper,
+  paperPreview,
+  paperVenues,
+  prepareReview,
+} from "./paper.ts";
 import { analyzeTable } from "./measurements.ts";
 import { object, type Row } from "./rpc.ts";
 import { findSources } from "./sources.ts";
@@ -25,6 +31,7 @@ const error = (message: string, status: number) =>
 const assets = new Map([
   ["/studio", ["./studio/index.html", "text/html"]],
   ["/studio/app.js", ["./studio/app.js", "text/javascript"]],
+  ["/studio/paper.js", ["./studio/paper.js", "text/javascript"]],
   ["/studio/math.js", ["./studio/math.js", "text/javascript"]],
   ["/studio/studio.css", ["./studio/studio.css", "text/css"]],
   ["/studio/icon.svg", ["../icon.svg", "image/svg+xml"]],
@@ -106,6 +113,18 @@ const permitted = (req: Request) =>
   !!launchSecret && req.headers.get("X-Study-Session") === launchSecret;
 const fresh = (secret: string) => secret && secret === launchSecret;
 
+// The browser never controls a dispatch body. Both study and review tickets
+// are single-use, expire after 15 minutes and carry the exact Git input SHA.
+function authorize(batch: H.DispatchInput) {
+  for (const [id, t] of tickets) {
+    if (t.expires < Date.now()) tickets.delete(id);
+  }
+  if (tickets.size >= 32) tickets.delete(tickets.keys().next().value!);
+  const id = crypto.randomUUID();
+  tickets.set(id, { batch, expires: Date.now() + 15 * 60_000 });
+  return id;
+}
+
 async function action(
   req: Request,
   name: string,
@@ -113,6 +132,28 @@ async function action(
   info: Deno.ServeHandlerInfo,
 ) {
   const privileged = permitted(req);
+  if (
+    ["paper", "paper-bundle", "paper-venues", "paper-review"].includes(name)
+  ) {
+    if (!privileged) return error("请使用专用工作台链接。", 403);
+    if (name === "paper-venues") return json(paperVenues());
+    if (name === "paper") return json(await paperPreview(a));
+    if (a.confirm !== true) return error("请先确认本次操作。", 403);
+    if (name === "paper-review") {
+      const secret = launchSecret;
+      const review = await prepareReview(a);
+      if (!fresh(secret)) return error("请重新打开工作台。", 403);
+      return json({ ...review, ticket: authorize(review.batch) });
+    }
+    const zip = await packagePaper(a);
+    return new Response(new Uint8Array(zip), {
+      headers: {
+        ...headers,
+        "content-type": "application/zip",
+        "content-disposition": "attachment; filename=research-orchestra.zip",
+      },
+    });
+  }
   if (name === "math") {
     if (
       !privileged || a.action === "command" ||
@@ -150,15 +191,7 @@ async function action(
     const request = { ...batch, repo: workspace.repo, base: workspace.head! };
     let ticket: string | undefined;
     if (privileged && fresh(secret)) {
-      for (const [id, t] of tickets) {
-        if (t.expires < Date.now()) tickets.delete(id);
-      }
-      if (tickets.size >= 32) tickets.delete(tickets.keys().next().value!);
-      ticket = crypto.randomUUID();
-      tickets.set(ticket, {
-        batch: request,
-        expires: Date.now() + 15 * 60_000,
-      });
+      ticket = authorize(request);
     }
     return json({ ...workspace, batch: request, plan, ticket });
   }
