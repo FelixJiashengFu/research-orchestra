@@ -9,10 +9,12 @@
 从研究设计、并行实验到论文核稿，使用同一份可复算的证据。
 
 [![Offline checks](https://github.com/FelixJiashengFu/research-orchestra/actions/workflows/integration.yml/badge.svg)](https://github.com/FelixJiashengFu/research-orchestra/actions/workflows/integration.yml)
-[![Plugin 0.2.0](https://img.shields.io/badge/plugin-0.2.0-0069da)](.codex-plugin/plugin.json)
+[![Plugin 0.3.0](https://img.shields.io/badge/plugin-0.3.0-0069da)](.codex-plugin/plugin.json)
 [![Deno 2](https://img.shields.io/badge/Deno-2-102c47)](deno.json)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-0069da)](bridge)
 [![License](https://img.shields.io/badge/license-Apache--2.0%20%2B%20MIT-00837b)](NOTICE)
+
+**[下载 macOS 独立版 · Apple Silicon](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.3.0/Research-Orchestra-0.3.0-macOS-arm64.dmg)** · [全部安装包与校验值](https://github.com/FelixJiashengFu/research-orchestra/releases/tag/v0.3.0) · [安装说明](docs/macOS.md)
 
 [快速体验](#快速体验) · [从表格到论文](#从表格到论文) · [写作与排版](docs/writing.md) · [智能体插件](#智能体插件) · [开发与验证](#开发与验证) · [纸鹤原图](docs/brand.md)
 
@@ -23,7 +25,9 @@
 
 </div>
 
-**0.2.0 · 研究概览**　输入研究问题即可预览任务分工。点击配对图上的「质控误差」切换模拟数据，再选「查看分析」定位加权拟合的逐例结果。按 `⌘ K` 或 `Ctrl K` 搜索页面与命令，侧栏底部可以切换深浅色。
+**0.3.0 · ChatGPT 订阅与 Mac App**　研究、数学成员、论文写作和独立复核统一使用通过 ChatGPT 登录的 Codex。没有可用的 ChatGPT 登录时仍可进行离线分析。模型任务遇到登录或用量问题会停止，禁用付费 API 密钥回退。使用方式和限额以[账号与工作区设置](https://developers.openai.com/codex/auth/)为准。
+
+**研究概览**　输入研究问题即可预览任务分工。点击配对图上的「质控误差」切换模拟数据，再选「查看分析」定位加权拟合的逐例结果。按 `⌘ K` 或 `Ctrl K` 搜索页面与命令，侧栏底部可以切换深浅色。
 
 <details>
 <summary>查看手机布局和工人面板</summary>
@@ -39,7 +43,9 @@
 
 ## 快速体验
 
-准备 Git 2.38+、Deno 2 和 Python 3.11+（命令为 `python3`）。数学研究和桌面 MCP 另外使用 Node.js 24。离线预览无需模型账号、第三方 Python 包或 TeX。
+**Mac 独立版**　[下载并安装](docs/macOS.md)后即可打开。内置 Codex CLI、Deno、Python 和 Node.js。支持 Apple Silicon、macOS 13.5+，采用临时签名，未经过 Apple 公证。研究派工与复核需要本机 Git。
+
+**源码版**　准备 Git 2.38+、Deno 2 和 Python 3.11+（命令为 `python3`）。数学研究和桌面 MCP 另外使用 Node.js 24。离线预览无需模型账号、第三方 Python 包或 TeX。
 
 ```sh
 git clone https://github.com/FelixJiashengFu/research-orchestra.git
@@ -54,6 +60,7 @@ deno task studio --open
 | 从研究问题开始 | 研究设计 → 预览 → 确认派工 | 开题报告，或含方案、1–3 轮实验和独立复核的记录 |
 | 直接使用实验表格 | 数据分析 → 计算配对差值 → 送到论文工作室 | 按样本编号复算的均值、改善值、差值标准差和胜负数 |
 | 使用已复核研究 | 运行与稿件 → 选择稿件 → 送到论文工作室 | 绑定运行编号与 Git 提交的正文、来源和轮次 |
+| 生成写作建议 | 论文工作室 → Codex 写作 → 确认 | 基于当前正文和数据汇总生成建议。可以保留原稿、另存建议或采用后重新核稿 |
 | 核稿与返工 | 论文工作室 → 重新检查 → 准备复核 | 按数值、引用、措辞分工的独立 Git 项目。启动复核需要再次确认 |
 | 继续编辑 | 论文工作室 → 保存到 Studio | 经确认后把问题、来源、正文、实验记录和模板写入本机项目库，返回项目编号 |
 | 进入正式写作 | 导出研究包 → [导入 Studio](docs/writing.md) | Markdown、通用 XeLaTeX 稿、证据和审查记录，以及选定模板的写作输入 |
@@ -95,7 +102,7 @@ deno task write --input study.zip --output artifacts/assay
 
 ## 智能体插件
 
-在 Codex 中使用同一个插件安装调度服务、Studio Python 工具和桌面桥。桌面桥需要另行安装 PaperOrchestra Studio 才能控制桌面应用。独立网页和离线稿件检查可直接从源码运行。
+Codex 插件包含调度服务、Studio Python 工具和用于既有 PaperOrchestra Studio 的辅助桥。辅助桥保留本地项目、文献与编辑功能，禁用向旧应用转交模型任务。新 Mac App 可独立运行。插件使用本机 Codex CLI，先确认 `codex login status` 显示通过 ChatGPT 登录。
 
 ```sh
 codex plugin marketplace add FelixJiashengFu/research-orchestra
@@ -114,9 +121,9 @@ Claude Code 可在支持一步安装的版本中输入以下命令。
 
 ## 本机数据与模型
 
-默认研究目录为 `~/.research-orchestra`，可用 `DS_WORKERS_HOME` 指定独立目录。Studio 的文献库与提供商配置沿用现有 Studio 设置。可用 `ORCHESTRA_PYTHON` 选择离线适配器的 Python 解释器。写作命令使用当前环境的 `python3`。
+默认研究目录为 `~/.research-orchestra`，可用 `DS_WORKERS_HOME` 指定独立目录。Studio 的文献库可以沿用本机数据，模型路由固定为 Codex 的 ChatGPT 登录。可用 `ORCHESTRA_PYTHON` 选择离线适配器的 Python 解释器。写作命令使用当前环境的 `python3`。
 
-预览、核稿、打包与复核项目准备都可离线完成。准备复核时，稿件、证据和检查数据合计上限为 1 MB。工作台复核默认用 Codex 和 50,000 Token 预算，在途调用可能超过预算。只在确认资料可以交给模型服务商后派工。公共检索会发送检索词。分享研究包前请检查个人信息和授权。
+预览、核稿、打包与复核项目准备都可离线完成。准备复核时，稿件、证据和检查数据合计上限为 1 MB。工作台复核默认用 Codex 和 50,000 Token 预算，在途调用可能超过预算。只在确认资料可以交给 OpenAI 后派工。登录状态不代表剩余额度。公共检索会发送检索词。分享研究包前请检查个人信息和授权。
 
 ## 开发与验证
 

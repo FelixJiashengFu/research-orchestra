@@ -5,7 +5,7 @@ description: Turn paired data or a reviewed Worker research run into an audited 
 
 # Research Orchestra
 
-Use the orchestra server for scheduling and the paper bridge. Use orchestra_papers for the Studio library, writing and submission tools, and orchestra_desktop for a separately installed desktop app. Keep study data and private workbench URLs out of public logs.
+Use the orchestra server for scheduling and the paper bridge. Model tasks only use local Codex authenticated with ChatGPT. Check engines before dispatch. Use codex for all lead, survey, author and reviewer roles. If login, quota or model availability prevents this, report it and stop that operation. Never substitute API credentials, a different engine or a model job in the standalone Studio app. Use orchestra_papers for the Studio library, writing and submission tools, and orchestra_desktop for a separately installed desktop app. Keep study data and private workbench URLs out of public logs.
 
 1. For the local UI call research with `{"action":"studio"}`. For an offline walkthrough call paper with `{"action":"preview","source":"demo"}`. Label this synthetic data.
 2. For a live study call research with action report and runId. Use the returned head with paper action preview, source run, runId and head. For user-provided pairs use source table with table containing csv, metric, unit and direction (minimize or maximize). Source evidence takes a complete evidence object. Offline imports have no independent review record.

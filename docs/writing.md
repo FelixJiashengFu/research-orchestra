@@ -28,7 +28,7 @@ deno task write --input study.zip --output artifacts/demo
 
 ## 需要调用模型时
 
-先准备 [TeX 环境](../studio/docs/INSTALL.md) 和[模型入口](../studio/docs/SUBSCRIPTION.md)。以下示例适用于 macOS 和 Linux，使用仓库内的 Python 后端。
+只要一版写作建议，可以直接使用「论文工作室 → Codex 写作」。如需完整多阶段流水线，请准备 [TeX 环境](../studio/docs/INSTALL.md) 并使用本机 Codex CLI 通过 ChatGPT 登录。以下示例适用于 macOS 和 Linux，使用仓库内的 Python 后端。
 
 ```bash
 python3 -m venv studio/paper-orchestra/.venv
@@ -36,12 +36,12 @@ source studio/paper-orchestra/.venv/bin/activate
 python -m pip install --prefer-binary -r studio/paper-orchestra/requirements.txt
 ```
 
-在本机按需配置 `studio/paper-orchestra/.env`，不要提交密钥。确认可以向所选模型和检索服务提供材料并承担用量后，才运行下面的命令。将 `my-study.zip` 换成自己的研究包。
+用 `codex login status` 检查登录，必要时用 `codex login` 选择 ChatGPT。Research Orchestra 会忽略其他提供商、API 密钥和旧项目内的模型绑定。确认可以向 OpenAI 和检索服务提供材料并使用账号额度后，再运行下面的命令。将 `my-study.zip` 换成自己的研究包。
 
 ```bash
 deno task write --input my-study.zip --output artifacts/paper-01 --run
 ```
 
-`--run` 重新从 ZIP 导入并检查，调用[写作流水线](../studio/paper-orchestra/paper_writing_cli.py)，关闭自动绘图。模型调用可能计费，生成的 LaTeX 会交给本机 TeX 工具编译。结果、阶段记录和用量报告位于 `artifacts/paper-01/run/`。
+`--run` 重新从 ZIP 导入并检查，调用[写作流水线](../studio/paper-orchestra/paper_writing_cli.py)，关闭自动绘图。写作仅发送文本，会使用 ChatGPT 账号额度。生成的 LaTeX 会交给本机 TeX 工具编译。结果、阶段记录和用量报告位于 `artifacts/paper-01/run/`。
 
 若想先修改已导入的材料，请先激活上述环境，省略 `--run` 执行导入，编辑 `raw_materials/` 中的两个文件，再使用终端打印的 Studio 命令。原始校验值只对应导入时的版本。修改后需重新核对数据与引用。
