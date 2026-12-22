@@ -2,6 +2,14 @@
 
 [中文使用指南](README.md) · [English guide](README.en.md)
 
+## 未发布 · Unreleased
+
+- 自动保存快速开题、研究设计、表格、论文和未创建的数学课题。异常退出后可按名称预览并恢复，手动草稿保持独立。
+- 恢复面板可关闭自动保存、删除单份副本或重试失败写入。Mac 确认退出后尝试写入待保存内容，失败或超时时可以取消退出。
+- 各窗口使用独立副本。保存采用临时文件、同步写入和原子替换。加入连续输入、写入失败、并发、停用、浏览器崩溃和服务重启测试。
+- Autosave edits in five forms. Search, preview, restore or remove local copies independently of manual drafts. Mac users can cancel quitting if a final save cannot be confirmed.
+- Exercise concurrent edits, write failures and crash recovery in an isolated browser and local service.
+
 ## 0.5.0 · 2026-12-21
 
 ### 新手练习、本机草稿与逐条核稿

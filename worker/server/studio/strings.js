@@ -32,6 +32,16 @@ export const english = {
   "从一个问题开始，或用模拟数据练习核稿。预览无需登录。":
     "Start with a question or check a sample paper. No sign-in needed to preview.",
   "跟着示例做一遍": "Try a walkthrough",
+  "自动保存与恢复": "Autosave & recovery",
+  "自动保存": "Autosave",
+  "查看并恢复": "Review and restore",
+  "在本机自动保存": "Autosave on this device",
+  "编辑后在本机明文保存，可能包含附件和原始数据。关闭后保留已有副本。":
+    "Edits are saved in plain text on this device, including attachments and raw data. Turning this off keeps existing copies.",
+  "查找恢复副本": "Find a recovery copy",
+  "每个窗口单独保存，最多 30 份，每份 8 MiB。恢复只会打开输入内容，不会启动模型。":
+    "Windows save separate copies. Keep up to 30 copies of 8 MiB each. Restoring inputs never starts a model.",
+  "重试保存": "Retry saving",
   "本机草稿": "Local drafts",
   "全部草稿": "All drafts",
   "在研究设计、数据分析或论文工作室里选择「存为草稿」。每次单独保存，关闭应用后仍可打开。":
@@ -41,8 +51,8 @@ export const english = {
   "存为本机草稿": "Save a local draft",
   "存为草稿": "Save draft",
   "草稿名称": "Draft name",
-  "以明文保存在这台设备上。每次新建一份，最多保留 30 份。后续修改需要再次保存。":
-    "Stored in plain text on this device. Keep up to 30 separate copies. Save again after making further changes.",
+  "明文保存在这台设备上。每次新增一份，最多 30 份。自动保存的修改不会覆盖手动草稿。":
+    "Stored as plain text on this device. Keep up to 30 manual copies. Autosave never overwrites them.",
   "保存副本": "Save copy",
   "设计研究": "Design a study",
   "打开论文工作室": "Open paper studio",

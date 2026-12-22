@@ -39,6 +39,9 @@ const assets = new Map([
   ["/studio/review-guide.js", ["./studio/review-guide.js", "text/javascript"]],
   ["/studio/guidance.css", ["./studio/guidance.css", "text/css"]],
   ["/studio/walkthrough.js", ["./studio/walkthrough.js", "text/javascript"]],
+  ["/studio/recovery.js", ["./studio/recovery.js", "text/javascript"]],
+  ["/studio/autosave.js", ["./studio/autosave.js", "text/javascript"]],
+  ["/studio/recovery.css", ["./studio/recovery.css", "text/css"]],
   ["/studio/drafts.js", ["./studio/drafts.js", "text/javascript"]],
   ["/studio", ["./studio/index.html", "text/html"]],
   ["/studio/app.js", ["./studio/app.js", "text/javascript"]],
@@ -367,15 +370,18 @@ export async function studioHandler(
       "application/json"
   ) return error("Expected JSON", 415);
   const op = url.pathname.slice("/studio/api/".length);
-  if (["draft-list", "draft-save", "draft-read", "draft-delete"].includes(op)) {
+  if (/^(?:draft|recovery)-(?:list|save|read|delete)$/.test(op) || op === "recovery-settings") {
     if (!permitted(req)) return error("请使用专用工作台链接。", 403);
     const secret = launchSecret;
     try {
-      const data = await readJson(req.body, op === "draft-save" ? draftBytes : 1024);
+      const data = await readJson(req.body, op.endsWith("-save") ? draftBytes : 1024);
       if (!fresh(secret)) return error("请使用专用工作台链接。", 403);
       const a = object(data);
       if (a !== data) return error("草稿格式无效，请检查输入。", 400);
-      if ((op === "draft-save" || op === "draft-delete") && a.confirm !== true) {
+      if (
+        (op === "draft-save" || op.endsWith("-delete") || op === "recovery-settings") &&
+        a.confirm !== true
+      ) {
         return error("请先确认本次操作。", 403);
       }
       return json(await draftOperation(op, a));
@@ -383,7 +389,9 @@ export async function studioHandler(
       if (e instanceof Error && (e.message === "Body too large" || e.message === draftTooLarge)) {
         return error(draftTooLarge, 413);
       }
-      return error(e instanceof DraftError ? e.message : "草稿格式无效，请检查输入。", 400);
+      return e instanceof DraftError
+        ? error(e.message, e.status)
+        : error("草稿格式无效，请检查输入。", 400);
     }
   }
   try {

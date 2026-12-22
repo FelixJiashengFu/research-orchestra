@@ -77,6 +77,10 @@ paint();
 // Map application validation messages only. Unknown diagnostics keep their
 // original detail, including filenames and external tool output.
 const errors = {
+  "恢复副本已更新，请刷新列表后重试。": "This recovery copy has changed. Refresh the list and try again.",
+  "自动保存已关闭，请先在设置中开启。": "Autosave is off. Turn it on in settings first.",
+  "已有 30 份恢复副本，请先删除不需要的副本。":
+    "You have 30 recovery copies. Delete an unneeded copy before saving another.",
   "请先确认本次操作。": "Confirm this action first.",
   "草稿名称需为 1 至 100 个字符。": "Use a draft name of 1 to 100 characters.",
   "草稿格式无效，请检查输入。": "Invalid draft format. Check the input.",

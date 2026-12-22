@@ -22,6 +22,20 @@ Design a study, compare paired data and check a manuscript in one local workspac
 
 </div>
 
+## Autosave and recovery on main
+
+[Run from source](#start-locally) for autosave. The v0.5.0 downloads above support manual drafts.
+
+1. Edit a quick question, study design, table, paper or a new math problem. Saves start after 600 ms of inactivity or about every 3.5 seconds during continuous typing. The timestamp appears after the local write succeeds.
+2. After an interruption, choose **Review and restore** on Overview or **Autosave & recovery** in the sidebar. Search by name or type and select a title to preview it. Restoring inputs does not start workers or reuse review results.
+3. If a write fails, keep the window open. Check the message, free space if needed and select **Retry saving**. You can download a paper's Markdown from the preview even if the original run is unavailable.
+
+<p align="center"><img width="540" src="docs/images/recovery-en.png" alt="Local recovery with search, timestamps and separate restore and delete actions"></p>
+
+Autosave is on by default. Plain-text copies under `~/.research-orchestra/recovery/` can include full attachments, tables and paper evidence. If set, `DS_WORKERS_HOME` replaces the parent directory. Each window updates its own copy. Editing a restored document starts a new copy. Up to 30 recovery copies of 8 MiB each are separate from manual drafts. At capacity, existing copies can still be updated.
+
+Turn autosave off in the recovery panel. Existing copies remain until you delete them. A crash can lose edits after the most recent successful save. Keep important versions as manual drafts or exported study archives.
+
 ## New in v0.5.0
 
 Choose **Try a walkthrough** on the overview. Mean error fell, but which sample got worse? Select it and check its original readings in a short sample draft. The exercise uses simulated data and requires no account or model.
@@ -35,7 +49,7 @@ Choose **Try a walkthrough** on the overview. Mean error fell, but which sample 
 - **Fix a table.** Click a preview cell to select the original value. Check the proposed header before applying it. Undo is available for the last header change.
 - **Review a long draft.** Use F8 and Shift F8 to move through findings. Inspect a correction before applying it. Check the evidence before exporting.
 
-Each save creates a separate plain-text copy under `~/.research-orchestra/drafts/` by default. The limit is 30 copies and 8 MiB per copy. Save subsequent edits manually. Design drafts include full attachments. Papers from reviewed runs need the original run for rechecking. Copies never restore permission to start a model. Export a study ZIP for long-term use.
+Each manual save creates a separate plain-text copy under `~/.research-orchestra/drafts/` by default. The limit is 30 copies and 8 MiB per copy. Save again to keep another named version. Design drafts include full attachments. Papers from reviewed runs need the original run for rechecking. Copies never restore permission to start a model. Export a study ZIP for long-term use.
 
 **Switch languages in place.** Click **EN** at the bottom of the sidebar or in the mobile header. Select **中文** to switch back. The Mac menus and worker panel follow your choice. The language setting leaves existing questions, measurements, manuscripts and source records untouched.
 
@@ -130,6 +144,6 @@ deno task test:worker
 deno task test:studio
 ```
 
-The [browser suite](tests/ui-smoke.mjs) runs against an isolated local server with model dispatch blocked. Install Playwright and Chromium to run `deno task test:ui`. With axe-core available, set `RO_A11Y=1` to include automated accessibility checks. The [CI workflow](.github/workflows/integration.yml) records exact tool versions.
+The [browser suite](tests/ui-smoke.mjs) runs against an isolated local server with model dispatch blocked. Install Playwright and Chromium to run `deno task test:ui`. With axe-core available, set `RO_A11Y=1` to include automated accessibility checks. The [crash test](tests/recovery-crash.mjs) terminates the isolated renderer and local service, then restores the latest saved version in a new browser on a different port. The [CI workflow](.github/workflows/integration.yml) records exact tool versions.
 
 [Worker Orchestrator](worker/) handles scheduling and recomputation. [PaperOrchestra Studio](studio/) supplies manuscript tools, templates and evidence checks. See [NOTICE](NOTICE) for upstream projects and licensing.

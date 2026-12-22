@@ -6,6 +6,7 @@ import {
   exerciseHistory,
   exercisePanel,
 } from "./workbench-scenarios.mjs";
+import { exerciseRecovery } from "./recovery-ui.mjs";
 import { exerciseGuidance } from "./guidance.mjs";
 import { exerciseReviewGuide } from "./review-guide.mjs";
 import { exerciseTableHelp } from "./table-help.mjs";
@@ -122,6 +123,11 @@ async function checkWorkbench(page, url, dir, env, exercise) {
     "paper-venues",
     "paper-bundle",
     "paper-reopen",
+    "recovery-list",
+    "recovery-read",
+    "recovery-save",
+    "recovery-settings",
+    "recovery-delete",
     "draft-list",
     "draft-save",
     "draft-read",
@@ -310,6 +316,7 @@ async function main() {
     };
     for (
       const exercise of [
+        exerciseRecovery,
         exerciseTableHelp,
         exerciseReviewGuide,
         exerciseGuidance,

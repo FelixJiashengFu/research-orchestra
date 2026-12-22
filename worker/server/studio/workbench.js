@@ -93,6 +93,7 @@ function commands(go, text, icon, saveDraft) {
       () => go(page.dataset.tab),
     ]);
     items.push(
+      ["自动保存与恢复", "autosave recovery restore 找回 意外 退出", "recover", () => $("recovery-settings").click()],
       ["本机草稿", "open drafts resume 恢复 续写", "file", () => $("drafts-open").click()],
       ["存为草稿", "save draft 保存", "file", saveDraft],
       ["跟着示例做一遍", "tutorial guide 教程 新手", "play", () => $("walk-start").click()],

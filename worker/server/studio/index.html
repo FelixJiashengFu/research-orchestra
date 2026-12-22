@@ -12,10 +12,12 @@
   <link rel="stylesheet" href="/studio/guidance.css">
   <link rel="stylesheet" href="/studio/review-guide.css">
   <link rel="stylesheet" href="/studio/table-help.css">
+  <link rel="stylesheet" href="/studio/recovery.css">
   <script type="module" src="/studio/app.js"></script>
 </head>
 <body>
 <svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-recover" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 1.5 7M3 4v6h6M9 13l2 2 5-6"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-sum" viewBox="0 0 24 24"><path d="M19 7V4H5l8 8-8 8h14v-3"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
@@ -74,6 +76,7 @@
  </nav>
  <div class="nav-tools">
   <div class="nav-label">工作台</div>
+  <button id="recovery-settings" aria-haspopup="dialog" hidden><svg aria-hidden="true"><use href="#i-recover"/></svg>自动保存与恢复<span class="nav-count" id="recovery-count" hidden></span></button>
   <button id="drafts-open" aria-haspopup="dialog"><svg><use href="#i-file"/></svg>本机草稿<span id="drafts-count" class="nav-count" hidden></span></button>
   <a href="/" target="_blank" rel="noopener noreferrer" class="worker-link"><svg><use href="#i-menu"/></svg>工人面板<svg><use href="#i-external"/></svg></a>
   <button id="about-open" aria-haspopup="dialog"><svg><use href="#i-info"/></svg>使用指南与关于</button>
@@ -106,6 +109,11 @@
        <img src="/studio/glass-crane.png" width="1683" height="935" alt="蓝色玻璃折纸鹤与环绕它的三颗小球">
      </button>
    </div>
+   <button id="recovery-open" aria-haspopup="dialog" hidden>
+     <svg aria-hidden="true"><use href="#i-recover"/></svg>
+     <span><strong id="recovery-lead"></strong><small id="recovery-meta"></small></span>
+     <span>查看并恢复</span><svg aria-hidden="true"><use href="#i-chevron"/></svg>
+   </button>
    <div id="resume-draft" hidden>
      <button id="resume-latest"><svg aria-hidden="true"><use href="#i-time"/></svg><span><small id="resume-meta"></small><strong id="resume-title"></strong></span><svg aria-hidden="true"><use href="#i-chevron"/></svg></button>
      <button class="quiet" id="resume-all" aria-haspopup="dialog">全部草稿</button>
@@ -546,12 +554,32 @@
     </div>
   </div>
 </template>
+<dialog id="recovery" aria-labelledby="recovery-title">
+  <div class="line">
+    <h2 id="recovery-title">自动保存与恢复</h2>
+    <button class="icon" data-close aria-label="关闭"><svg><use href="#i-close"/></svg></button>
+  </div>
+  <div class="autosave-setting">
+    <label for="autosave-toggle">在本机自动保存</label>
+    <input id="autosave-toggle" type="checkbox" role="switch" disabled aria-describedby="recovery-policy">
+    <p id="recovery-policy" class="hint">编辑后在本机明文保存，可能包含附件和原始数据。关闭后保留已有副本。</p>
+  </div>
+  <div class="draft-search">
+    <input id="recovery-query" type="search" autocomplete="off" aria-label="查找恢复副本" placeholder="按名称或类型查找">
+    <button id="recovery-refresh">刷新</button>
+  </div>
+  <div class="line"><p id="recovery-status" class="hint" role="status"></p><button id="recovery-retry" hidden>重试保存</button></div>
+  <p id="recovery-error" role="alert" class="error"></p>
+  <div id="recovery-list"></div>
+  <p class="hint">每个窗口单独保存，最多 30 份，每份 8 MiB。恢复只会打开输入内容，不会启动模型。</p>
+</dialog>
 <dialog id="draft-library" aria-labelledby="drafts-heading">
  <div class="line"><h2 id="drafts-heading">本机草稿</h2><button class="icon" data-close aria-label="关闭"><svg><use href="#i-close"/></svg></button></div>
  <p class="hint">在研究设计、数据分析或论文工作室里选择「存为草稿」。每次单独保存，关闭应用后仍可打开。</p>
  <div class="draft-search"><input type="search" autocomplete="off" id="draft-query" aria-label="查找草稿" placeholder="按名称或类型查找"><button id="draft-refresh">刷新</button></div>
  <p class="hint" id="draft-status" role="status"></p>
  <div id="draft-list"></div>
+ <button class="quiet" id="draft-recovery" aria-haspopup="dialog" hidden>自动保存与恢复</button>
 </dialog>
 <dialog id="draft-save" aria-labelledby="save-heading">
  <div class="line"><h2 id="save-heading">存为本机草稿</h2><button data-close class="icon" aria-label="关闭"><svg><use href="#i-close"/></svg></button></div>
@@ -559,7 +587,7 @@
    <label for="draft-name">草稿名称</label>
    <input id="draft-name" maxlength="100" required autocomplete="off">
    <p id="save-scope"></p>
-   <p class="hint">以明文保存在这台设备上。每次新建一份，最多保留 30 份。后续修改需要再次保存。</p>
+   <p class="hint">明文保存在这台设备上。每次新增一份，最多 30 份。自动保存的修改不会覆盖手动草稿。</p>
    <p class="error" id="save-error" role="alert"></p>
    <div class="buttons"><button type="button" data-close>取消</button><button id="save-copy" type="submit" class="primary">保存副本</button></div>
  </form>

@@ -6,6 +6,7 @@ import { caseBrowser } from "./cases.js";
 import { bindTableHelp, inputLines } from "./table-help.js";
 import { bindWorkbench } from "./workbench.js";
 import { bindMath } from "./math.js";
+import { bindRecovery } from "./recovery.js";
 import { bindDrafts } from "./drafts.js";
 import { bindPaper } from "./paper.js";
 const $ = (id) => document.getElementById(id);
@@ -80,8 +81,9 @@ function stageName(id) {
       peer: t("论文复核 ", "Paper review ") + index,
     }[kind] ?? id);
 }
-async function api(action, body = {}, signal, pin) {
+async function api(action, body = {}, signal, pin, leaving = false) {
   const uploading = action === "paper-reopen";
+  const payload = uploading ? body : JSON.stringify(body);
   const response = await fetch("/studio/api/" + action, {
     method: "POST",
     headers: {
@@ -90,7 +92,9 @@ async function api(action, body = {}, signal, pin) {
       "X-Study-Request": "1",
       ...(session ? { "X-Study-Session": session } : {}),
     },
-    body: uploading ? body : JSON.stringify(body),
+    body: payload,
+    // Keep small last-minute saves alive across ordinary browser navigation.
+    keepalive: leaving && new TextEncoder().encode(payload).length < 60000,
     signal,
   }).catch((error) => {
     if (signal?.aborted) throw error;
@@ -156,6 +160,7 @@ for (const el of document.querySelectorAll("[data-close]")) {
   el.onclick = () => el.closest("dialog").close();
 }
 function selectTab(id, startColumn = 0) {
+  if (tab !== id) recovery.flush();
   tab = id;
   workbench.closeNav();
   if (id === "home") {
@@ -294,8 +299,12 @@ function designNext() {
   }
 }
 let debounce, lastRoute, expiryTimer, previewIssue;
-function changed() {
+function changed(record = true) {
   drafts.changed("design");
+  if (record) {
+    if (hasDesign()) recovery.edit("design");
+    else recovery.separate("design");
+  }
   designNext();
   previewIssue = "";
   const version = ++designVersion;
@@ -336,7 +345,7 @@ function changed() {
     }
   }, 180);
 }
-function renderSources(refresh = true) {
+function renderSources(refresh = true, record = true) {
   const list = $("source-list");
   list.replaceChildren();
   $("source-count").textContent = sources.length + inputs.length;
@@ -360,7 +369,7 @@ function renderSources(refresh = true) {
     row.append(text("span", "S" + (i + 1), "index"), body, remove);
     list.append(row);
   });
-  if (refresh) changed();
+  if (refresh) changed(record);
 }
 async function readFile(file) {
   if (file.size > 1000000) {
@@ -642,6 +651,10 @@ function hasDesign() {
     $("rounds").value !== "0" || $("budget").value !== "120000";
 }
 function resetWith(action) {
+  const apply = () => {
+    recovery.separate("design");
+    return action();
+  };
   if (hasDesign()) {
     confirmAction(
       t("替换当前设计？", "Replace your design?"),
@@ -650,9 +663,9 @@ function resetWith(action) {
         "Replace unsaved inputs. Existing projects and runs will be kept.",
       ),
       t("替换", "Replace"),
-      action,
+      apply,
     );
-  } else action();
+  } else apply();
 }
 function useForStudy(sample) {
   const values = sample
@@ -685,7 +698,7 @@ function useForStudy(sample) {
       "The candidate has a " + better + " mean " + values.metric + " than the baseline.",
     );
     $("rounds").value = String(count);
-    renderSources();
+    renderSources(true, !sample);
     selectTab("design");
   });
 }
@@ -898,6 +911,7 @@ $("csv").onkeydown = (e) => {
 };
 function replaceTable(action) {
   const replace = () => {
+    recovery.separate("compare");
     tableHelp.resetUndo();
     return action();
   };
@@ -945,6 +959,7 @@ async function importTable(file) {
       $("metric").focus();
       analysisEdited = true;
       invalidate();
+      recovery.edit("compare");
     });
   } catch (e) {
     if (current === importVersion) toast(e.message);
@@ -978,6 +993,7 @@ for (const id of ["csv", "metric", "unit", "direction"]) {
     setTableKind(id !== "csv" && simulatedTable() ? "sample-edited" : "edited");
     analysisEdited = true;
     invalidate();
+    recovery.edit("compare");
   };
 }
 $("export-md").onclick = () => download("paired-report.md", comparison.markdown);
@@ -1263,6 +1279,7 @@ function updateInfo(current) {
   info = current;
   workbench.update(current);
   drafts.update(current.launch);
+  recovery.update(current.launch);
   renderAccess();
   paper.setAccess(current.launch, current.subscription);
   $("history-archive").disabled = !current.launch;
@@ -1272,7 +1289,7 @@ async function init() {
   setOptions($("lead"), Object.entries(names));
   setOptions($("reviewer"), Object.entries(names));
   $("reviewer").value = "codex";
-  changed();
+  changed(false);
   try {
     updateInfo(await api("info"));
   } catch (e) {
@@ -1289,6 +1306,7 @@ const mathematics = bindMath({
   confirmAction,
   setOptions,
   toast,
+  leaveForm: () => recovery.separate("math"),
   async attachNote(note, problem) {
     const version = designVersion;
     const files = [...inputs];
@@ -1336,7 +1354,12 @@ const paper = bindPaper({
   svg,
   readFile,
   hasComparison: () => !!comparison,
-  onChange: () => drafts.changed("paper"),
+  onChange(edit) {
+    drafts.changed("paper");
+    if (edit) recovery.edit("paper");
+    else recovery.separate("paper");
+  },
+  autosaved: () => recovery.saved("paper"),
 });
 $("to-paper").onclick = () => {
   if (!comparison) return;
@@ -1362,6 +1385,7 @@ $("report-paper").onclick = () => {
 function mathDraft(question) {
   const open = () => {
     mathematics.fresh(question.slice(0, 16000));
+    recovery.edit("math");
     selectTab("math");
   };
   if (!$("math-form").hidden && $("math-question").value.trim()) {
@@ -1403,50 +1427,83 @@ $("report-math").onclick = () => {
       evidence.slice(0, 4400) + "\n" + report.markdown.slice(0, 11000),
   );
 };
-const drafts = bindDrafts({
-  $, api, button, text, icon, toast, confirmAction, paper,
-  active: () => tab,
-  closeNav: () => workbench.closeNav(true),
-  capture(kind) {
-    if (kind === "paper") return paper.capture();
-    if (kind === "compare") {
-      return { ...tableValues(), metric: $("metric").value, unit: $("unit").value, kind: tableKind };
-    }
-    if (kind !== "design") return null;
+// Only editor inputs are recoverable. Reuse preview and replacement guards
+// for manual and automatic copies. Never restore a ticket or a running job.
+function capture(kind, automatic = false) {
+  if (kind === "paper") return paper.capture(automatic);
+  if (kind === "compare") {
+    return { ...tableValues(), metric: $("metric").value, unit: $("unit").value, kind: tableKind };
+  }
+  if (kind === "design") {
     return {
       goal: $("study-goal").value, hypothesis: $("hypothesis").value,
       rounds: $("rounds").value, budget: $("budget").value,
-      sources, inputs, table: registeredTable ?? undefined,
+      sources: [...sources], inputs: [...inputs], table: registeredTable ?? undefined,
     };
-  },
-  restore(kind, data, done) {
-    if (kind === "paper") return paper.restore(data, done);
-    if (kind === "design") {
-      resetWith(() => {
-        $("study-goal").value = data.goal;
-        for (const key of ["hypothesis", "rounds", "budget"]) $(key).value = data[key];
-        sources = data.sources;
-        inputs = data.inputs;
-        registeredTable = data.table;
-        renderSources();
-        selectTab("design");
-        done();
-      });
-    } else {
-      replaceTable(() => {
-        for (const key of ["csv", "metric", "unit", "direction"]) $(key).value = data[key];
-        setTableKind(data.kind);
-        analysisEdited = !data.metric.trim() || !data.unit.trim() || !data.csv.trim();
-        invalidate();
-        selectTab("compare");
-        done();
-      });
-    }
-  },
+  }
+  if (automatic && kind === "math") return mathematics.capture();
+  if (automatic && kind === "quick") return { goal: $("quick-goal").value };
+  return null;
+}
+function restore(kind, data, done) {
+  if (kind === "paper") return paper.restore(data, done);
+  if (kind === "math") return mathematics.restore(data, () => {
+    selectTab("math");
+    $("math-question").focus();
+    done();
+  });
+  if (kind === "quick") {
+    const apply = () => {
+      recovery.separate("quick");
+      selectTab("home");
+      $("quick-goal").value = data.goal;
+      $("quick-goal").focus();
+      done();
+    };
+    if (!$("quick-goal").value || $("quick-goal").value === data.goal) return apply();
+    return confirmAction(t("替换快速开题内容？", "Replace the quick question?"),
+      t("会替换概览输入框中的内容，研究设计保持不变。", "Replace the question on Overview. Study design stays intact."),
+      t("替换", "Replace"), apply);
+  }
+  if (kind === "design") {
+    resetWith(() => {
+      $("study-goal").value = data.goal;
+      for (const key of ["hypothesis", "rounds", "budget"]) $(key).value = data[key];
+      sources = data.sources;
+      inputs = data.inputs;
+      registeredTable = data.table;
+      renderSources(true, false);
+      selectTab("design");
+      done();
+    });
+  } else if (kind === "compare") {
+    replaceTable(() => {
+      for (const key of ["csv", "metric", "unit", "direction"]) $(key).value = data[key];
+      setTableKind(data.kind);
+      analysisEdited = !data.metric.trim() || !data.unit.trim() || !data.csv.trim();
+      invalidate();
+      selectTab("compare");
+      done();
+    });
+  }
+}
+const editorHelpers = {
+  $, api, button, text, icon, toast, confirmAction, paper, capture, restore, download,
+  active: () => tab,
+  closeNav: () => workbench.closeNav(true),
+};
+const drafts = bindDrafts(editorHelpers);
+const recovery = bindRecovery(editorHelpers);
+$("quick-goal").addEventListener("input", () => {
+  if ($("quick-goal").value.trim()) recovery.edit("quick");
+  else recovery.separate("quick");
 });
+$("math-form").addEventListener("input", () => recovery.edit("math"));
 globalThis.addEventListener("beforeunload", (e) => {
-  if ($("quick-goal").value || (hasDesign() && !drafts.hasCopy("design")) ||
-    (tableKind !== "sample" && !drafts.hasCopy("compare"))) {
+  recovery.flush(true);
+  if (recovery.dirty() || ($("quick-goal").value && !recovery.saved("quick")) ||
+    (hasDesign() && !drafts.hasCopy("design") && !recovery.saved("design")) ||
+    (tableKind !== "sample" && !drafts.hasCopy("compare") && !recovery.saved("compare"))) {
     e.preventDefault();
     e.returnValue = true;
   }
@@ -1464,6 +1521,8 @@ const workbench = bindWorkbench({
   toast,
   quick(goal) {
     const set = () => {
+      recovery.separate("quick");
+      if (previous && previous !== goal) recovery.separate("design");
       $("study-goal").value = goal;
       $("quick-goal").value = "";
       changed();
@@ -1486,6 +1545,7 @@ const workbench = bindWorkbench({
   loadTable(data, startColumn = 0) {
     if (!data) return;
     const apply = () => {
+      recovery.separate("compare");
       tableHelp.resetUndo();
       for (const key of ["csv", "metric", "unit", "direction"]) {
         $(key).value = data[key];

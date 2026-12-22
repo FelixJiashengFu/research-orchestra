@@ -13,6 +13,7 @@ export function bindMath(
     setOptions,
     toast,
     attachNote,
+    leaveForm,
   },
 ) {
   let visible = false,
@@ -164,6 +165,7 @@ export function bindMath(
     pollVersion++;
   }
   function fresh(problem) {
+    leaveForm();
     active = null;
     cursor = 0;
     journal = [];
@@ -278,6 +280,7 @@ export function bindMath(
     if (current === revision) output(result);
   }
   async function activate(project) {
+    leaveForm();
     active = project;
     cursor = 0;
     journal = [];
@@ -467,5 +470,37 @@ export function bindMath(
       const note = await selectedNote();
       await attachNote(note, active.problem);
     });
-  return { show, hide, fresh };
+  function capture() {
+    if (active) return null;
+    return {
+      question: $("math-question").value, mode: selected(),
+      parallel: $("math-parallel").value, model: $("math-model").value,
+      pack: $("math-pack").value,
+    };
+  }
+  function restore(data, done) {
+    if (busy) return toast(t("请等当前操作结束后再打开。", "Wait for the current task to finish."));
+    const radio = Array.from(document.querySelectorAll('[name="math-mode"]'))
+      .find((el) => el.value === data.mode);
+    if (!radio) return toast(t("当前版本不支持此研究模式。", "This mode is unavailable."));
+    const apply = () => {
+      fresh(data.question);
+      radio.checked = true;
+      $("math-modes").onchange();
+      $("math-parallel").value = data.parallel;
+      $("math-model").value = data.model;
+      // Doctor populates this select on first opening Mathematics. Give
+      // setOptions a previous selection so the saved pack survives that load.
+      if (!ready) $("math-pack").replaceChildren(new Option(data.pack, data.pack));
+      $("math-pack").value = data.pack;
+      done();
+    };
+    if (!active && !$("math-question").value && !$("math-model").value &&
+      selected() === "v3" && $("math-parallel").value === "3") return apply();
+    confirmAction(t("恢复数学问题？", "Restore this math problem?"),
+      t("将切换到恢复的表单。已创建的课题会保留，不会启动或停止任务。",
+        "Switch to the recovered form. Existing projects stay intact. No tasks start or stop."),
+      t("恢复", "Restore"), apply);
+  }
+  return { show, hide, fresh, capture, restore };
 }

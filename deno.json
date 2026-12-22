@@ -8,7 +8,7 @@
     "mcp": "deno run --no-config -A bridge/orchestra.ts",
     "check": "deno check --no-config worker/server/main.ts bridge/*.ts tests/*.ts && deno lint --no-config bridge/*.ts worker/server/paper.ts tests/*.ts",
     "test": "deno test --no-config -A tests && python3 -B -m unittest discover -s bridge -v",
-    "test:ui": "node tests/ui-smoke.mjs",
+    "test:ui": "node tests/ui-smoke.mjs && node tests/recovery-crash.mjs",
     "test:worker": "cd worker && deno task test",
     "test:studio": "cd studio && python3 -B -m unittest discover -s plugins/tests"
   }

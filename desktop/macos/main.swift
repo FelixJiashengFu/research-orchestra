@@ -168,6 +168,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
     private var loginMenuItem: NSMenuItem?
     private var signals: [DispatchSourceSignal] = []
     private var smokeExported = false
+    private var quitting = false
     private var files: [ObjectIdentifier: (URL, String)] = [:]
     private var pages: [(String, String)] { [(localized("概览", "Overview"), "home"), (localized("研究设计", "Study design"), "design"), (localized("数据分析", "Data analysis"), "compare"),
                          (localized("数学研究", "Mathematics"), "math"), (localized("运行与稿件", "Runs & drafts"), "history"), (localized("论文工作室", "Paper studio"), "paper")] }
@@ -317,15 +318,50 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if !smokeTest && !failed && service.session != nil {
-            let alert = NSAlert()
-            alert.messageText = localized("退出 Research Orchestra？", "Quit Research Orchestra?")
-            alert.informativeText = localized("退出将停止本次打开的工作台和它启动的任务，未保存的编辑会丢失。关闭窗口可以保留当前会话。", "Quitting stops the workbench and its tasks. Unsaved edits will be lost. Close the window to keep your session running.")
-            alert.addButton(withTitle: localized("取消", "Cancel"))
-            alert.addButton(withTitle: localized("退出", "Quit"))
-            if alert.runModal() != .alertSecondButtonReturn { return .terminateCancel }
+        guard !quitting else { return .terminateLater }
+        guard !smokeTest, service.session != nil else { return .terminateNow }
+        quitting = true
+        let alert = NSAlert()
+        alert.messageText = localized("退出 Research Orchestra？", "Quit Research Orchestra?")
+        alert.informativeText = localized("退出会停止工作台及其启动的任务。若已开启自动保存，将先尝试保存恢复副本。未保存的编辑可能丢失。关闭窗口可以保留当前会话。", "Quitting stops the workbench and its tasks. If autosave is on, we'll try to save a recovery copy first. Unsaved edits may be lost. Close the window to keep this session running.")
+        alert.addButton(withTitle: localized("取消", "Cancel"))
+        alert.addButton(withTitle: localized("退出", "Quit"))
+        mainWindow.makeKeyAndOrderFront(nil)
+        alert.beginSheetModal(for: mainWindow) { response in
+            guard response == .alertSecondButtonReturn else { return self.replyToQuit(false) }
+            self.flushBeforeQuit()
         }
-        return .terminateNow
+        return .terminateLater
+    }
+
+    private func replyToQuit(_ quit: Bool) {
+        quitting = false
+        NSApp.reply(toApplicationShouldTerminate: quit)
+    }
+
+    private func flushBeforeQuit() {
+        // The timeout and WebKit completion run on the main queue. Only the
+        // first can answer this quit request, even after cancellation and retry.
+        var finished = false
+        func finish(_ saved: Bool) {
+            guard !finished else { return }
+            finished = true
+            if saved { return replyToQuit(true) }
+            let alert = NSAlert()
+            alert.messageText = localized("无法确认最新改动已保存", "Could not confirm that your edits were saved")
+            alert.informativeText = localized("取消退出可返回工作台，手动保存或复制内容。仍要退出可能会丢失最新编辑。", "Cancel to save or copy your work in the workbench. Quitting now may lose recent edits.")
+            alert.addButton(withTitle: localized("取消退出", "Cancel Quit"))
+            alert.addButton(withTitle: localized("仍要退出", "Quit Anyway"))
+            alert.beginSheetModal(for: mainWindow) { response in
+                self.replyToQuit(response == .alertSecondButtonReturn)
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { finish(false) }
+        studio.callAsyncJavaScript("return await globalThis.orchestraFlushRecovery()",
+                                   arguments: [:], in: nil, in: .page) { result in
+            guard case .success(let value) = result else { return finish(false) }
+            finish(value as? Bool == true)
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) { cleanup() }
@@ -483,7 +519,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
                     guard status as? String == "ready" else {
                         return self?.finishSmoke(false, "Worker panel · " + String(describing: status)) ?? ()
                     }
-                    self?.finishSmoke(true, "WebKit, guided exercise, local draft restore, bilingual menus and worker panel, observation index, ZIP export and verified reopen")
+                    self?.finishSmoke(true, "WebKit, guided exercise, local draft restore, recovery write and readback, bilingual menus and worker panel, observation index, ZIP export and verified reopen")
                 }
             }
             return
@@ -588,7 +624,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
                     return self.finishSmoke(false, "Reopening the checked archive")
                 }
                 self.smokeExported = true
-                self.studio.evaluateJavaScript("document.querySelector('.worker-link').click()")
+                self.checkRecovery()
             }
             return
         }
@@ -600,6 +636,38 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
             let data = try Data(contentsOf: file, options: .mappedIfSafe)
             try data.write(to: url, options: .atomic)
         } catch { exportProblem() }
+    }
+
+    // Exercise the quit hook after all ZIP and manifest checks. Only a Boolean
+    // crosses back to Swift. The private session stays inside the test page.
+    private func checkRecovery() {
+        studio.callAsyncJavaScript(#"""
+            const editor = document.getElementById('paper-draft');
+            const expected = editor.value + '\n\nWebKit recovery ' + crypto.randomUUID();
+            editor.value = expected;
+            editor.dispatchEvent(new Event('input', {bubbles: true}));
+            if (!await globalThis.orchestraFlushRecovery()) return false;
+            const session = new URLSearchParams(location.hash.slice(1)).get('session');
+            async function read(action, body) {
+                const response = await fetch('/studio/api/' + action, {
+                    method: 'POST', body: JSON.stringify(body),
+                    headers: {'Content-Type': 'application/json', 'X-Study-Request': '1', 'X-Study-Session': session}
+                });
+                if (!response.ok) throw new Error('recovery read failed');
+                return response.json();
+            }
+            const {drafts} = await read('recovery-list', {});
+            for (const {id, kind} of drafts) {
+                if (kind === 'paper' && (await read('recovery-read', {id})).data.draft === expected) return true;
+            }
+            return false;
+            """#, arguments: [:], in: nil, in: .page) { [weak self] result in
+            guard let self else { return }
+            guard case .success(let saved) = result, saved as? Bool == true else {
+                return self.finishSmoke(false, "Saving and reading the recovery copy")
+            }
+            self.studio.evaluateJavaScript("document.querySelector('.worker-link').click()")
+        }
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {

@@ -637,8 +637,8 @@ export function bindPaper(helpers) {
       confirmAction(
         t("替换编辑中的稿件？", "Replace your draft?"),
         t(
-          "当前改动只保留在本页。请先保存稿件或导出研究包。",
-          "Your edits may only exist on this page. Save a copy or export an archive first.",
+          "将替换当前编辑内容。需要保留独立版本时，请先存为草稿或导出研究包。",
+          "This replaces the open text. To keep a separate version, save a draft or export a study ZIP first.",
         ),
         t("替换稿件", "Replace draft"),
         action,
@@ -769,7 +769,7 @@ export function bindPaper(helpers) {
   title.maxLength = 2000;
   for (const element of [title, editor, venue]) {
     element.addEventListener("input", () => {
-      helpers.onChange();
+      helpers.onChange(true);
       state.modified = true;
       if (state.preview) invalidate();
       controls();
@@ -839,7 +839,7 @@ export function bindPaper(helpers) {
   };
   $("paper-save").onclick = () => download("manuscript.md", editor.value);
   globalThis.addEventListener("beforeunload", (e) => {
-    if (state.modified) {
+    if (state.modified && !helpers.autosaved()) {
       e.preventDefault();
       e.returnValue = true;
     }
@@ -847,8 +847,8 @@ export function bindPaper(helpers) {
   reviewActions(helpers, state, run);
   return {
     open,
-    capture() {
-      if (!source || pending) return null;
+    capture(automatic = false) {
+      if (!source || (pending && !automatic)) return null;
       return {
         ...source, goal: title.value, draft: editor.value, venue: venue.value,
         ...(originalPin ? { archiveSha256: originalPin } : {}),
