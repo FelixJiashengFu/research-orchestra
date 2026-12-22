@@ -69,6 +69,14 @@ function navigation(go) {
   $("sidebar").addEventListener("keydown", (e) => {
     if (e.key === "Escape" && narrow.matches) drawer(false, true);
   });
+  // WebKit consumes Escape in native search boxes, even when already empty.
+  // Handle only the focused modal, leaving IME composition and other fields alone.
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || event.isComposing || event.defaultPrevented ||
+      !event.target.matches?.('dialog[open] input[type="search"]')) return;
+    event.preventDefault();
+    event.target.closest("dialog").close();
+  }, true);
   $("skip").onclick = (event) => {
     event.preventDefault();
     $("content").focus();

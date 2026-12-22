@@ -29,6 +29,10 @@ export async function exerciseRecovery(page, { checkLayout }) {
       writes++;
     }
   });
+  await open();
+  assert(await $("recovery-query").evaluate((el) => document.activeElement === el));
+  await escape();
+  await $("recovery").waitFor({ state: "hidden" });
   await $("quick-goal").fill(original);
   await saved("home");
   await tab("math");
