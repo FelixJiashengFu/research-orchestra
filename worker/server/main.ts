@@ -17,7 +17,7 @@ import { ensurePanel, openStudio, shutdownPanel } from "./panel.ts";
 import { STATE_HOME, ensureDir, log } from "./util.ts";
 
 const VERSION = "0.12.0";
-const sessionVersion = chatGPTOnly() ? "0.3.0-chatgpt" : VERSION;
+const sessionVersion = chatGPTOnly() ? "0.6.0-chatgpt" : VERSION;
 let connected = false;
 
 const INSTRUCTIONS = chatGPTOnly()

@@ -268,6 +268,7 @@ export function bindRecovery({
     paint();
     if (visible()) render();
   });
+  globalThis.addEventListener("orchestra-recovery", open);
   globalThis.orchestraFlushRecovery = () => queue.flush();
   globalThis.addEventListener("pagehide", () => queue.flush(true));
   document.addEventListener("visibilitychange", () => {

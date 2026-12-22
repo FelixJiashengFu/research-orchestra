@@ -19,7 +19,7 @@ import {
 import { join } from "./util.ts";
 import { analyzeTable } from "./measurements.ts";
 import { object, type Row } from "./rpc.ts";
-import { findSources } from "./sources.ts";
+import { findSources, type Source } from "./sources.ts";
 import { createStudy, studyInputs } from "./study.ts";
 
 const headers = {
@@ -33,6 +33,14 @@ const headers = {
 const json = (value: unknown, status = 200) => Response.json(value, { status, headers });
 const error = (message: string, status: number) => json({ error: message }, status);
 const assets = new Map([
+  ["/studio/run-guide.css", ["./studio/run-guide.css", "text/css"]],
+  ["/studio/run-guide.js", ["./studio/run-guide.js", "text/javascript"]],
+  ["/studio/writing-tools.css", ["./studio/writing-tools.css", "text/css"]],
+  ["/studio/writing-tools.js", ["./studio/writing-tools.js", "text/javascript"]],
+  ["/studio/comparison.css", ["./studio/comparison.css", "text/css"]],
+  ["/studio/comparison.js", ["./studio/comparison.js", "text/javascript"]],
+  ["/studio/design-tools.css", ["./studio/design-tools.css", "text/css"]],
+  ["/studio/design-tools.js", ["./studio/design-tools.js", "text/javascript"]],
   ["/studio/table-help.css", ["./studio/table-help.css", "text/css"]],
   ["/studio/table-help.js", ["./studio/table-help.js", "text/javascript"]],
   ["/studio/review-guide.css", ["./studio/review-guide.css", "text/css"]],
@@ -215,6 +223,22 @@ async function action(
   }
   if (name === "preview") return json(preview(a));
   if (name === "analyze") return json(analyzeTable(a));
+  if (name === "source-check") {
+    // Local normalization only, with one verdict per input row. There is
+    // deliberately no search, file resolution or network fallback here.
+    if (Object.keys(a).length !== 1 || !Array.isArray(a.records) || a.records.length > 24) {
+      return error("Expected at most 24 references", 400);
+    }
+    return json({ rows: a.records.map((record) => {
+      try {
+        const [entry] = core<Source[]>("sources", { sources: [record] });
+        if (entry.ref.startsWith("repo:")) return { error: "local" };
+        return { entry };
+      } catch {
+        return { error: "invalid" };
+      }
+    }) });
+  }
   if (name === "sources") {
     const disconnect = new AbortController();
     info.completed.catch(() => disconnect.abort());

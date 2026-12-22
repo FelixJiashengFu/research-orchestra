@@ -13,6 +13,10 @@
   <link rel="stylesheet" href="/studio/review-guide.css">
   <link rel="stylesheet" href="/studio/table-help.css">
   <link rel="stylesheet" href="/studio/recovery.css">
+  <link rel="stylesheet" href="/studio/design-tools.css">
+  <link rel="stylesheet" href="/studio/comparison.css">
+  <link rel="stylesheet" href="/studio/writing-tools.css">
+  <link rel="stylesheet" href="/studio/run-guide.css">
   <script type="module" src="/studio/app.js"></script>
 </head>
 <body>
@@ -166,21 +170,27 @@
  <section id="design" aria-labelledby="design-heading" hidden>
   <div class="page-heading">
     <div><p class="kicker">Research Design</p><h1 id="design-heading">研究设计</h1><p>预览研究路线，分配实验与复核任务，再把结果带进论文工作室。</p></div>
-    <div class="buttons"><button class="quiet" id="reset">清空</button><button id="sample">载入配对实验示例</button><button data-go="paper"><svg><use href="#i-paper"/></svg>论文工作室</button></div>
+    <div class="buttons"><button id="design-review" aria-haspopup="dialog"><svg><use href="#i-check"/></svg>检查与导出</button><button class="quiet" id="reset">清空</button><button id="sample">载入配对实验示例</button><button data-go="paper"><svg><use href="#i-paper"/></svg>论文工作室</button></div>
   </div>
   <div class="design-layout">
    <div class="sheet">
     <section>
       <label class="heading" for="study-goal">研究问题</label>
       <textarea id="study-goal" rows="3" placeholder="例如，低浓度样本中，带截距的线性拟合能否减小预测误差？" maxlength="8192"></textarea>
+      <small id="question-limit" class="design-limit" hidden></small>
       <label for="hypothesis">已有假设 <span class="hint">选填</span></label>
       <textarea id="hypothesis" rows="1" placeholder="留空时，根据资料提出可检验的假设" maxlength="2048"></textarea>
+      <small id="hypothesis-limit" class="design-limit" hidden></small>
     </section>
     <section>
       <div class="line"><h2>资料与数据 <span id="source-count" class="count">0</span></h2>
-        <div class="buttons"><button id="manual" class="quiet"><svg><use href="#i-plus"/></svg>添加引用</button><button id="search"><svg><use href="#i-search"/></svg>检索资料</button></div>
+        <div class="buttons"><button id="reference-paste" aria-haspopup="dialog">批量导入</button><button id="manual" class="quiet"><svg><use href="#i-plus"/></svg>添加引用</button><button id="search"><svg><use href="#i-search"/></svg>检索资料</button></div>
       </div>
       <div id="source-list"></div>
+      <div class="line" id="design-sources">
+        <small id="source-usage" class="hint"></small>
+        <button id="undo-source" class="quiet" hidden>撤销移除</button>
+      </div>
       <button class="drop" id="attach">
         <svg><use href="#i-up"/></svg>
         <span><strong>导入本地资料</strong><small>可拖入 CSV、TSV、TXT、MD、JSON、BIB 等文本文件，共 1 MB</small></span>
@@ -323,7 +333,7 @@
       <button class="primary wide" id="compute" aria-keyshortcuts="Meta+Enter Control+Enter">计算配对差值</button>
     </div>
     <div class="sheet chart-sheet">
-      <div class="line"><h2>方案对比</h2><select id="which" aria-label="图表方案"></select></div>
+      <div class="line"><h2>方案对比</h2><button id="comparison-open" aria-haspopup="dialog" hidden></button><select id="which" aria-label="图表方案"></select></div>
       <div id="plot"></div>
       <div id="case-panel" hidden></div>
       <div id="analysis-results"></div>
@@ -354,7 +364,11 @@
      </div>
      <select id="runs"></select>
      <div id="run-stats" hidden><p id="stage-tally"></p><progress id="run-meter" aria-label="阶段完成进度"></progress></div>
-     <div id="progress"></div>
+     <div id="stage-tools" hidden>
+       <select id="stage-filter" aria-controls="progress"></select>
+       <button type="button" class="quiet" id="view-guidance"></button>
+     </div>
+     <div id="progress" tabindex="0" role="region"></div>
      <div class="buttons" id="run-controls" hidden><button id="resume">继续未启动阶段</button><button id="stop" class="danger">停止运行</button></div>
    </div>
    <div class="sheet chart-sheet">
@@ -364,6 +378,24 @@
        <h3>从研究问题开始</h3>
        <p>先预览分工和依赖关系。确认派工后，运行进度、复核意见和稿件版本会出现在这里。</p>
        <div class="buttons"><button class="primary" data-go="design">设计研究</button><button id="history-preview">预览配对示例</button></div>
+     </div>
+     <div id="run-guide" hidden>
+       <div class="run-overview">
+         <div id="stage-chart" aria-hidden="true"></div>
+         <div id="stage-legend" role="group"></div>
+       </div>
+       <div id="run-next" tabindex="-1">
+         <div class="line">
+           <h3 id="next-step" aria-live="polite" aria-atomic="true"></h3>
+           <button class="quiet" id="next-issue" hidden></button>
+         </div>
+         <p id="run-advice"></p>
+         <button type="button" id="stage-jump"></button>
+       </div>
+       <div class="run-summary">
+         <button id="download-status" aria-describedby="status-privacy"></button>
+         <small id="status-privacy"></small>
+       </div>
      </div>
      <div id="run-results"></div>
      <p id="report-note" class="hint"></p>
@@ -443,15 +475,53 @@
             <button id="paper-read" aria-pressed="false">阅读预览</button>
           </div>
           <div class="buttons">
-            <span id="paper-count" class="hint"></span>
+            <button id="writing-find" class="quiet" aria-expanded="false" aria-controls="writing-search" aria-keyshortcuts="Meta+F Control+F"><svg aria-hidden="true"><use href="#i-search"/></svg><span></span></button>
+            <button id="writing-outline" class="quiet" aria-expanded="false" aria-controls="writing-sections"><svg aria-hidden="true"><use href="#i-book"/></svg><span></span></button>
+          </div>
+          <div class="buttons">
             <button id="paper-write"><svg><use href="#i-paper"/></svg>Codex 写作</button>
             <button id="paper-load" class="quiet"><svg><use href="#i-up"/></svg>导入文稿</button>
             <input type="file" id="paper-draft-file" accept=".md,.txt,.markdown" hidden>
           </div>
         </div>
+        <div id="writing-tools" hidden>
+          <div id="writing-search" hidden>
+            <div class="writing-row">
+              <label for="writing-query"></label>
+              <input id="writing-query" type="text" spellcheck="false" autocomplete="off" maxlength="2048" aria-describedby="writing-results">
+              <div class="buttons">
+                <button id="writing-case" aria-pressed="false">Aa</button>
+                <button class="icon" id="writing-prev" aria-keyshortcuts="Shift+Meta+G Shift+Control+G"><svg aria-hidden="true"><use href="#i-chevron"/></svg></button>
+                <button class="icon" id="writing-next" aria-keyshortcuts="Meta+G Control+G"><svg aria-hidden="true"><use href="#i-chevron"/></svg></button>
+                <button class="icon" data-writing-close aria-keyshortcuts="Escape"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+              </div>
+            </div>
+            <div class="writing-row">
+              <label for="writing-replacement"></label>
+              <input id="writing-replacement" type="text" spellcheck="false" autocomplete="off" maxlength="2048">
+              <div class="buttons">
+                <button id="writing-one"></button>
+                <button id="writing-all"></button>
+              </div>
+            </div>
+            <div class="line">
+              <small id="writing-results" role="status"></small>
+              <button class="quiet" id="writing-undo" hidden></button>
+            </div>
+            <button class="quiet" id="writing-context" hidden></button>
+          </div>
+          <div id="writing-sections" hidden>
+            <div class="writing-row">
+              <input id="writing-filter" type="text" spellcheck="false" autocomplete="off" maxlength="256" aria-describedby="writing-heading-count">
+              <button class="icon" data-writing-close aria-keyshortcuts="Escape"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+            </div>
+            <small id="writing-heading-count" role="status"></small>
+            <div id="writing-headings"></div>
+          </div>
+        </div>
         <textarea id="paper-draft" spellcheck="false" autocomplete="off" maxlength="300000" aria-label="Markdown 正文" aria-describedby="paper-help"></textarea>
         <article id="paper-reader" aria-label="稿件阅读预览" tabindex="0" hidden></article>
-        <div class="line editor-status"><small id="paper-position"></small><button class="quiet" id="paper-undo" hidden>撤销上次替换</button></div>
+        <div class="line editor-status"><small id="paper-position"></small><small id="paper-count"></small><button class="quiet" id="paper-undo" hidden>撤销上次替换</button></div>
         <div id="review-guide">
           <div class="line">
             <span id="paper-state" role="status"></span>
@@ -617,6 +687,37 @@
   <button class="drop" id="archive-choose"><svg><use href="#i-up"/></svg>选择或拖入研究包</button>
   <p class="hint">文件校验无法证明作者身份。打开后按外部证据重新核稿，不会执行脚本或调用模型。</p>
 </dialog>
+<dialog id="comparison-dialog" aria-labelledby="comparison-title" aria-describedby="comparison-metric">
+ <div class="line">
+   <h2 id="comparison-title"></h2>
+   <button class="icon" data-close aria-label="关闭"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+ </div>
+ <p id="comparison-metric"></p>
+ <div class="comparison-tools">
+   <label><svg aria-hidden="true"><use href="#i-search"/></svg><input id="comparison-query" type="search" placeholder="搜索样本编号" aria-label="查找样本编号"></label>
+   <select id="comparison-filter" aria-label="按改善方向筛选"></select>
+   <select id="comparison-sort" aria-label="样本排序">
+     <option value="worst">变差最多优先</option>
+     <option value="best">改善最多优先</option>
+     <option value="original">原始顺序</option>
+     <option value="id">按样本编号</option>
+   </select>
+ </div>
+ <div id="comparison-highlight"></div>
+ <div id="comparison-grid"></div>
+ <div class="line comparison-pagination">
+   <div><small role="status" id="comparison-count"></small><button class="quiet" id="comparison-clear" hidden></button></div>
+   <div id="comparison-pages" hidden>
+     <button id="comparison-prev">上一页</button>
+     <button id="comparison-next">下一页</button>
+   </div>
+ </div>
+ <div class="comparison-exports">
+   <small id="comparison-hint"></small>
+   <button id="comparison-all"></button>
+   <button id="comparison-filtered" class="primary" hidden></button>
+ </div>
+</dialog>
 <dialog id="case-dialog" aria-labelledby="case-heading">
   <div class="line"><h2 id="case-heading">逐例观测</h2><button class="icon" data-close aria-label="关闭逐例观测"><svg><use href="#i-close"/></svg></button></div>
   <p id="case-description" class="hint"></p>
@@ -647,6 +748,17 @@
    <li>核对结果后保存到 Studio，或导出含实验记录和 LaTeX 初稿的研究包。</li>
   </ol>
   <p class="hint">本机预览不会调用模型。联网检索会发送关键词。确认后，模型任务只通过 ChatGPT 登录的 Codex 处理。请核对账号额度，不会自动切换到 API 密钥。请勿分享带会话标识的工作台链接。</p>
+  <details id="shortcut-help">
+    <summary>常用快捷键</summary>
+    <dl>
+      <dt>⌘ / Ctrl K</dt><dd>搜索功能与命令</dd>
+      <dt>⌘ / Ctrl Enter</dt><dd>重新计算或核稿</dd>
+      <dt>⌘ / Ctrl F</dt><dd>查找替换</dd>
+      <dt>⇧ Enter / Enter</dt><dd>查找上一处或下一处</dd>
+      <dt>⇧ F8 / F8</dt><dd>上一条或下一条核稿意见</dd>
+      <dt>Esc</dt><dd>关闭当前面板</dd>
+    </dl>
+  </details>
   <div class="buttons"><button id="theme-auto">外观跟随系统</button><button id="guide-demo" disabled class="primary">打开核稿示例</button></div>
 </dialog>
 <dialog id="venue-browser" aria-labelledby="venue-title">
@@ -655,6 +767,30 @@
   <input id="venue-filter" type="search" aria-label="搜索投稿模板" placeholder="搜索期刊、会议或模板编号" autocomplete="off">
   <small id="venue-matches" role="status"></small>
   <div id="venue-list"></div>
+</dialog>
+<dialog id="reference-batch" aria-labelledby="references-batch-heading">
+  <div class="line"><h2 id="references-batch-heading">批量导入引用</h2><button class="icon" data-close aria-label="关闭"><svg><use href="#i-close"/></svg></button></div>
+  <p class="hint">每行一条 DOI 或 HTTPS 链接，最多 24 行。可从表格复制两列，第二列为标题。在本机检查格式并去重，不联网核实文献。</p>
+  <label for="batch-kind">资料类型</label>
+  <select id="batch-kind"><option value="paper">文献</option><option value="dataset">数据集</option><option value="code">代码</option></select>
+  <label for="batch-input">引用清单</label>
+  <textarea id="batch-input" rows="5" spellcheck="false" autocomplete="off" maxlength="40000" placeholder="10.1234/example&#10;https://example.org/paper"></textarea>
+  <p id="batch-state" role="status"></p>
+  <div id="batch-rows"></div>
+  <div class="buttons"><button data-close>取消</button><button id="batch-check">检查格式</button><button class="primary" id="batch-commit" disabled>添加引用</button></div>
+</dialog>
+<dialog id="source-details" aria-labelledby="source-detail-name">
+  <div class="line"><h2 id="source-detail-name"></h2><button class="icon" data-close aria-label="关闭"><svg><use href="#i-close"/></svg></button></div>
+  <p class="hint" id="source-detail-meta"></p>
+  <pre id="source-detail-text" tabindex="0"></pre>
+</dialog>
+<dialog id="design-inspector" aria-labelledby="inspector-title">
+  <div class="line"><h2 id="inspector-title">检查研究设计</h2><button class="icon" data-close aria-label="关闭"><svg><use href="#i-close"/></svg></button></div>
+  <p class="hint">在本机核对当前输入和任务分工。创建研究、派工和模型调用均需另行操作。</p>
+  <div id="design-checks"></div>
+  <details id="brief-details"><summary>预览研究计划</summary><pre tabindex="0" id="study-brief"></pre></details>
+  <p class="hint" id="brief-note" role="status"></p>
+  <div class="buttons"><button id="copy-brief">复制计划</button><button class="primary" id="download-brief"><svg><use href="#i-down"/></svg>下载计划 Markdown</button></div>
 </dialog>
 <dialog id="references" aria-labelledby="source-heading">
  <div class="line"><h2 id="source-heading">检索资料</h2><button class="icon" aria-label="关闭" data-close><svg><use href="#i-close"/></svg></button></div>

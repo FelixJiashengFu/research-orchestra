@@ -1,6 +1,6 @@
-# Research Orchestra 0.5.0 · macOS
+# Research Orchestra 0.6.0 · macOS
 
-[下载 DMG](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.5.0/Research-Orchestra-0.5.0-macOS-arm64.dmg) · [备用 ZIP](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.5.0/Research-Orchestra-0.5.0-macOS-arm64.zip) · [SHA-256 清单](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.5.0/SHA256SUMS.txt)
+[下载 DMG](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.6.0/Research-Orchestra-0.6.0-macOS-arm64.dmg) · [备用 ZIP](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.6.0/Research-Orchestra-0.6.0-macOS-arm64.zip) · [SHA-256 清单](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.6.0/SHA256SUMS.txt)
 
 支持 Apple Silicon 和 macOS 13.5 或更高版本。首次打开前，请核对来源与校验值。应用采用本地临时签名，未使用 Apple Developer ID，也未公证。macOS 可能拦截从网络下载的副本。请勿关闭系统安全保护。
 
@@ -13,6 +13,14 @@
 3. 看侧栏底部的「ChatGPT 订阅」。已登录时直接使用。如果需要登录，选择菜单「Research Orchestra → 使用 ChatGPT 登录…」，确认后在浏览器完成官方登录。该步骤可能替换本机 Codex 现有的登录方式。不要把凭据发给他人。
 4. 用「论文工作室 → 载入示例 → Codex 写作」试用模型。确认后，当前正文、主题、模板要求、来源标题和数据汇总将发送给 OpenAI。写作建议与原稿分开显示，可另存或检查后采用。原稿内自行粘贴的数据也会随正文发送。
 
+## 自动保存与恢复
+
+在「文件 → 自动保存与恢复」查看并管理恢复副本，也可以点击页面标题旁的保存状态。默认自动保存快速开题、研究设计、配对分析表、论文和未创建的数学课题。恢复时先点标题预览，再决定是否打开。编辑恢复内容会另建副本。
+
+默认目录为 `~/.research-orchestra/recovery/`。自动副本与手动副本分别最多 30 份，每份最多 8 MiB。两者都是本机明文文件，可能包括附件和实验数据。在处理敏感材料前可关掉自动保存。关闭开关不删除已有副本。
+
+正常退出时会先尝试写入待保存内容。遇到超时或失败，可取消退出，另存或复制内容。强制退出只能恢复上次成功写入的版本。长期保留请另存手动草稿或研究 ZIP。
+
 ## 保存到本机，稍后继续
 
 在概览选择「跟着示例做一遍」可离线练习。点击误差升高的样本 QC-05，核对两个读数，再生成示例稿。工作台只在你点「打开示例稿」后切到编辑器。替换有改动的稿件前会请你确认。
@@ -23,10 +31,13 @@
 
 ## 中英文与快捷键
 
-在侧栏底部选择 **EN** 或 **中文**，也可从应用菜单切换。工作台、原生菜单和工人面板共享同一选择，重新启动后仍然生效。语言设置不会改写表格、引用、模型输出或已打开的稿件。系统文件选择器等控件采用 macOS 的系统语言。
+在侧栏底部选择 **EN** 或 **中文**，也可从应用菜单切换。工作台、原生菜单和工人面板共享同一选择，重新启动后仍然生效。深浅外观也会在重开后保留。语言设置不会改写表格、引用、模型输出或已打开的稿件。系统文件选择器等控件采用 macOS 的系统语言。
 
 | 快捷键 | 操作 |
 | --- | --- |
+| ⌥⌘R | 自动保存与恢复 |
+| ⌘F / ⌘G / ⇧⌘G | 在稿件中查找替换 / 下一处 / 上一处 |
+| ? | 在输入框外查看快捷键 |
 | ⌘1–6 | 切换概览、研究设计、数据分析、数学研究、运行与稿件、论文工作室 |
 | ⌘7 / ⌘K | 打开工人面板 / 搜索命令 |
 | ⌥⌘S / ⇧⌘O | 存为本机草稿 / 打开本机草稿列表 |
@@ -35,7 +46,7 @@
 | ⌘S / ⇧⌘S | 保存 Markdown / 导出已检查的研究包 |
 | ⌘Enter | 在表格中复算，在正文中重新核稿 |
 
-**从 0.3.0 或 0.4.0 升级。** 先在旧版导出需要保留的研究包，再退出旧版。打开新版后按 ⌘O，选择原 ZIP。验证后，工作台会恢复主题、正文、模板和逐例记录。导入件只保留证据，独立复核需要重新进行。保存到项目库时请确认原有 Studio 资料的版本。
+**从旧版本升级。** 先在旧版导出需要保留的研究包，再退出旧版。打开新版后按 ⌘O，选择原 ZIP。验证后，工作台会恢复主题、正文、模板和逐例记录。导入件只保留证据，独立复核需要重新进行。保存到项目库时请确认原有 Studio 资料的版本。
 
 关掉主窗口后会话保持运行，点击程序坞图标可恢复。⌘Q 退出时会结束该进程启动的任务，请先保存稿件。
 

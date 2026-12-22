@@ -13,7 +13,8 @@ const narrow = matchMedia("(max-width: 980px)");
 function appearance() {
   let theme;
   try {
-    theme = localStorage.getItem(themeKey);
+    theme = globalThis.orchestraTheme ?? localStorage.getItem(themeKey);
+    if (theme !== "light" && theme !== "dark") theme = null;
   } catch { /* local storage may be disabled */ }
   function apply() {
     const dark = theme === "dark" || (theme !== "light" && systemDark.matches);
@@ -32,6 +33,7 @@ function appearance() {
   }
   function choose(value) {
     theme = value;
+    globalThis.webkit?.messageHandlers?.orchestraTheme?.postMessage(value || "system");
     try {
       if (value) localStorage.setItem(themeKey, value);
       else localStorage.removeItem(themeKey);
@@ -105,6 +107,14 @@ function commands(go, text, icon, saveDraft) {
         go("design");
         $("search").click();
       }],
+      ["检查与导出", "design plan Markdown 研究计划 检查 导出", "check", () => {
+        go("design");
+        $("design-review").click();
+      }],
+      ["批量导入引用", "paste DOI URL list 文献", "book", () => {
+        go("design");
+        $("reference-paste").click();
+      }],
       ["添加已有引用", "citation", "file", () => {
         go("design");
         $("manual").click();
@@ -127,6 +137,24 @@ function commands(go, text, icon, saveDraft) {
         if (!$("paper-reopen").disabled) $("paper-reopen").click();
       }],
     );
+    if (!$("paper-work").hidden) {
+      for (const [id, panel, label, key] of [
+        ["writing-find", "writing-query", "查找替换", "find replace search"],
+        ["writing-outline", "writing-filter", "稿件大纲", "outline heading"],
+      ]) {
+        items.push([label, key, "paper", () => {
+          go("paper");
+          if ($(id).getAttribute("aria-expanded") !== "true") $(id).click();
+          $(panel).focus();
+        }]);
+      }
+    }
+    if (!$("comparison-open").hidden) {
+      items.push(["跨方案对照", "CSV compare observations 样本", "compare", () => {
+        go("compare");
+        $("comparison-open").click();
+      }]);
+    }
     return items;
   }
   let focusIndex = 0;
@@ -353,6 +381,15 @@ export function bindWorkbench(
     drawer(false, narrow.matches);
     $("about").showModal();
   };
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "?" || event.isComposing || event.ctrlKey || event.altKey ||
+      event.metaKey || event.defaultPrevented || event.target.isContentEditable ||
+      event.target.closest("input, textarea, select") || document.querySelector("dialog[open]")) return;
+    event.preventDefault();
+    $("shortcut-help").open = true;
+    $("about-open").click();
+    $("shortcut-help").querySelector("summary").focus();
+  });
   $("guide-demo").onclick = () => {
     $("about").close();
     openPaper();

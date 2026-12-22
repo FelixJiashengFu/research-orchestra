@@ -142,6 +142,12 @@ const errors = {
   "Codex 未返回正文。": "Codex returned an empty draft.",
 };
 const chinese = {
+  "hypothesis must be nonempty and at most 2048 UTF-8 bytes": "请缩短已有假设，最多 2,048 个 UTF-8 字节。",
+  "maxTokens must be a positive safe integer": "Token 预算需要填写正整数。",
+  "Invalid DOI": "请核对 DOI 的数字前缀和斜杠后的内容。",
+  "Invalid DOI prefix": "请使用以 10. 开头的 DOI。",
+  "Sources need a DOI, https:// URL or repo:path": "请填写 DOI 或 HTTPS 链接，本机文件请通过导入添加。",
+  "Use a short stable source reference without query, fragment or credentials": "请使用简短的稳定链接，去掉查询参数、片段和登录信息。",
   "A study needs a question of 1..8192 bytes": "请填写研究问题，UTF-8 编码后最多 8,192 字节。",
   "Attach up to 12 UTF-8 text files": "最多添加 12 个 UTF-8 文本文件。",
   "Attach nonempty UTF-8 text, 1 MB total": "请上传非空的 UTF-8 文件，合计最多 1 MB。",

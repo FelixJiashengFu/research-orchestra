@@ -146,14 +146,27 @@ private final class StudioService {
     }
 }
 
-// The only JS-to-native message is a two-value UI preference. Neither file
+private enum WorkbenchTheme: String {
+    case system, light, dark
+    static let preference = "ResearchOrchestraTheme"
+    static var current: WorkbenchTheme = {
+        guard !smokeTest, let saved = UserDefaults.standard.string(forKey: preference) else { return .system }
+        return WorkbenchTheme(rawValue: saved) ?? .system
+    }()
+}
+
+// Web content may only change enumerated display preferences. Neither file
 // operations, sign-in nor model calls are exposed to page scripts.
-private final class LanguageHandler: NSObject, WKScriptMessageHandler {
+private final class PreferenceHandler: NSObject, WKScriptMessageHandler {
     weak var owner: Desktop?
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, let origin = message.frameInfo.request.url,
-              let value = message.body as? String, let language = InterfaceLanguage(rawValue: value) else { return }
-        owner?.changeLanguage(language, from: origin)
+              let value = message.body as? String else { return }
+        if message.name == "orchestraLanguage", let language = InterfaceLanguage(rawValue: value) {
+            owner?.changeLanguage(language, from: origin)
+        } else if message.name == "orchestraTheme", let theme = WorkbenchTheme(rawValue: value) {
+            owner?.changeTheme(theme, from: origin)
+        }
     }
 }
 
@@ -232,10 +245,11 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
     private func makeView() -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
-        let handler = LanguageHandler()
+        let handler = PreferenceHandler()
         handler.owner = self
         config.userContentController.add(handler, name: "orchestraLanguage")
-        configureLanguage(config.userContentController)
+        config.userContentController.add(handler, name: "orchestraTheme")
+        configurePreferences(config.userContentController)
         let view = WKWebView(frame: .zero, configuration: config)
         view.uiDelegate = self
         view.navigationDelegate = self
@@ -243,10 +257,21 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
         return view
     }
 
-    private func configureLanguage(_ scripts: WKUserContentController) {
+    private func configurePreferences(_ scripts: WKUserContentController) {
         scripts.removeAllUserScripts()
-        let code = "globalThis.orchestraLocale = '\(InterfaceLanguage.current.rawValue)'"
+        let code = """
+            globalThis.orchestraLocale = '\(InterfaceLanguage.current.rawValue)'
+            globalThis.orchestraTheme = '\(WorkbenchTheme.current.rawValue)'
+            """
         scripts.addUserScript(WKUserScript(source: code, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    }
+
+    fileprivate func changeTheme(_ theme: WorkbenchTheme, from url: URL) {
+        guard service.isLocal(url), url.path == "/studio" else { return }
+        WorkbenchTheme.current = theme
+        if !smokeTest { UserDefaults.standard.set(theme.rawValue, forKey: WorkbenchTheme.preference) }
+        configurePreferences(studio.configuration.userContentController)
+        studio.evaluateJavaScript("globalThis.orchestraTheme = '\(theme.rawValue)'")
     }
 
     fileprivate func changeLanguage(_ language: InterfaceLanguage, from url: URL) {
@@ -266,7 +291,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
         setLoginTask(loginTask)
         panel?.title = localized("工人面板 · ", "Worker panel · ") + appName
         for view in [studio, panel?.contentView as? WKWebView].compactMap({ $0 }) {
-            configureLanguage(view.configuration.userContentController)
+            configurePreferences(view.configuration.userContentController)
             view.evaluateJavaScript("""
                 globalThis.orchestraLocale = '\(language.rawValue)';
                 window.dispatchEvent(new CustomEvent("orchestra-native-locale", {detail: globalThis.orchestraLocale}));
@@ -420,6 +445,22 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
             }
             if (!await until(() => !byID('inspect').disabled && !byID('recipe-paper').disabled)) return 'home';
             if (!byID('sample-result').textContent.includes('3') || !byID('venue-count').textContent) return 'analysis';
+            byID('theme-toggle').click();
+            if (!await until(() => window.orchestraTheme !== 'system' &&
+                window.orchestraTheme === document.documentElement.dataset.theme)) return 'native theme';
+            byID('theme-auto').click();
+            if (!await until(() => window.orchestraTheme === 'system')) return 'system theme';
+            byID('reference-paste').click();
+            byID('batch-input').value = '10.1234/sample';
+            byID('batch-check').click();
+            if (!await until(() => !byID('batch-commit').disabled)) return 'local references';
+            byID('reference-batch').close();
+            document.querySelector('nav [data-tab="compare"]').click();
+            if (!await until(() => !byID('comparison-open').hidden)) return 'comparison';
+            byID('comparison-open').click();
+            if (!byID('comparison-dialog').open || !byID('comparison-grid').querySelector('tbody tr')) return 'sample comparison';
+            byID('comparison-dialog').close();
+            document.querySelector('nav [data-tab="home"]').click();
             byID('walk-start').click();
             if (!await until(() => document.querySelector('[data-sample="QC-05"]'))) return 'sample exercise';
             document.querySelector('[data-sample="QC-05"]').click();
@@ -430,6 +471,11 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
             if (!await until(() => !byID('paper-bundle').disabled && !byID('paper-work').hidden)) return 'preview';
             if (!byID('paper-draft').value.includes('3000') || byID('paper-venue').options.length < 1) return 'draft';
             const draft = byID('paper-draft').value, digest = byID('paper-sha').textContent;
+            byID('writing-find').click();
+            byID('writing-query').value = '3000';
+            byID('writing-query').dispatchEvent(new Event('input'));
+            if (byID('writing-context').hidden || byID('paper-draft').value !== draft) return 'draft search';
+            byID('writing-find').click();
             byID('save-paper').click();
             byID('save-copy').click();
             if (!await until(() => byID('drafts-count').textContent === '1')) return 'save local copy';
@@ -519,7 +565,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
                     guard status as? String == "ready" else {
                         return self?.finishSmoke(false, "Worker panel · " + String(describing: status)) ?? ()
                     }
-                    self?.finishSmoke(true, "WebKit, guided exercise, local draft restore, recovery write and readback, bilingual menus and worker panel, observation index, ZIP export and verified reopen")
+                    self?.finishSmoke(true, "WebKit, theme, references, sample comparison, draft search, guided exercise, local draft restore, recovery write and readback, bilingual menus and worker panel, observation index, ZIP export and verified reopen")
                 }
             }
             return
@@ -781,7 +827,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
     @objc private func draftAction(_ item: NSMenuItem) {
         guard !failed else { return }
         mainWindow.makeKeyAndOrderFront(nil)
-        let name = item.tag == 0 ? "orchestra-open-drafts" : "orchestra-save-draft"
+        let name = ["orchestra-open-drafts", "orchestra-save-draft", "orchestra-recovery"][item.tag]
         studio.evaluateJavaScript("window.dispatchEvent(new Event('\(name)'))")
     }
 
@@ -833,6 +879,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
         item(app, localized("退出 ", "Quit ") + appName, #selector(NSApplication.terminate(_:)), "q")
 
         let file = menu(localized("文件", "File"))
+        item(file, localized("自动保存与恢复…", "Autosave & Recovery…"), #selector(draftAction(_:)), "r",
+             modifiers: [.command, .option], target: self, tag: 2)
         item(file, localized("本机草稿…", "Local Drafts…"), #selector(draftAction(_:)), "o",
              modifiers: [.command, .shift], target: self)
         item(file, localized("存为本机草稿…", "Save Local Draft…"), #selector(draftAction(_:)), "s",

@@ -1,0 +1,57 @@
+/* Data and attachments remain plain text. Keep the preview width bounded. */
+#design-sources {margin:8px 0; gap:4px 10px}
+#source-usage, .design-limit {font-size:12px; color:var(--dim); line-height:1.6}
+.design-limit {display:block; text-align:right}
+.design-limit.worse {color:var(--red)}
+#source-list .source-row {gap:8px}
+#source-list .source-view, #undo-source {padding:3px 8px; min-height:32px; color:var(--brand)}
+#reference-batch, #design-inspector, #source-details {width:min(94vw,650px)}
+#design-inspector p, #reference-batch p, #source-details p {margin:12px 0}
+#source-detail-name {min-width:0; flex:1; overflow-wrap:anywhere}
+#source-detail-text, #study-brief {
+  border:1px solid var(--rule);
+  padding:14px;
+  background:var(--veil);
+  max-height:40dvh;
+  font-size:13px;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+  border-radius:12px;
+  overflow:auto;
+  margin:12px 0;
+}
+#batch-input {font:14px/1.55 ui-monospace,monospace}
+#batch-state {font-size:14px; color:var(--dim)}
+#batch-rows {max-height:27dvh; overflow:auto}
+.batch-row, .design-check {
+  border-radius:10px;
+  width:100%;
+  border:1px solid transparent;
+  box-shadow:none;
+  background:transparent;
+  padding:10px 8px;
+  display:grid;
+  grid-template-columns:24px minmax(0,1fr) auto;
+  text-align:left;
+  font-size:14px;
+  font-weight:500;
+  overflow-wrap:anywhere;
+  gap:10px;
+}
+.batch-row:focus-visible {outline-offset:-3px}
+.batch-row + .batch-row, .design-check + .design-check {border-top-color:var(--rule)}
+.batch-row span:first-child, .design-check small {color:var(--dim)}
+.design-check small, .design-check strong {display:block}
+.design-check strong {font-size:15px; font-weight:660}
+.design-check small {font-size:13px; line-height:1.6}
+.design-check svg:first-child {color:var(--teal)}
+.design-check svg:last-child {color:var(--brand); width:16px}
+#brief-details {margin-top:12px; padding:10px 14px; border-radius:12px; background:var(--veil)}
+#brief-details summary {font-weight:600; color:var(--brand); cursor:pointer}
+@media(max-width:500px) {
+  #design .sheet .line .buttons {gap:4px}
+  #design .sheet .line .buttons button {font-size:13px; padding-inline:9px}
+  .batch-row, .design-check {padding-inline:2px; gap:6px; grid-template-columns:18px minmax(0,1fr) auto}
+  .batch-row strong {font-size:12px; max-width:70px}
+  #source-list .source-row {gap:4px}
+}

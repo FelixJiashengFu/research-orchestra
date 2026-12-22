@@ -2,7 +2,13 @@
 
 [中文使用指南](README.md) · [English guide](README.en.md)
 
-## 未发布 · Unreleased
+## 0.6.0 · 2026-12-21
+
+- 研究设计支持本机批量检查 DOI 和 HTTPS 链接、去重、预览附件、撤销移除和导出 Markdown 计划。
+- 按样本对照多种方案，定位退步最大的观测，导出全部或筛选结果的逐例 CSV。
+- 论文工作室支持查找、逐处或全部替换、预览与撤销，以及 Markdown 标题大纲。
+- 运行页增加阶段环图、问题定位、复核意见和排障摘要。Mac 版记住外观，增加 ⌥⌘R 恢复快捷键。
+- Check reference lists and export study plans, compare methods per sample, download CSVs, search and replace manuscript text, navigate headings and inspect outstanding stages.
 
 - 自动保存快速开题、研究设计、表格、论文和未创建的数学课题。异常退出后可按名称预览并恢复，手动草稿保持独立。
 - 恢复面板可关闭自动保存、删除单份副本或重试失败写入。Mac 确认退出后尝试写入待保存内容，失败或超时时可以取消退出。

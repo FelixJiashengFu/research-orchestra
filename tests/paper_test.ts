@@ -239,6 +239,14 @@ Deno.test("authenticated workbench, single-purpose local exports and explicit re
     });
   try {
     const assets = {
+      "run-guide.css": "text/css",
+      "run-guide.js": "text/javascript",
+      "writing-tools.css": "text/css",
+      "writing-tools.js": "text/javascript",
+      "comparison.css": "text/css",
+      "comparison.js": "text/javascript",
+      "design-tools.css": "text/css",
+      "design-tools.js": "text/javascript",
       "table-help.css": "text/css",
       "table-help.js": "text/javascript",
       "review-guide.css": "text/css",

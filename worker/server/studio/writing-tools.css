@@ -1,0 +1,49 @@
+#paper .paper-tools [aria-expanded=true], #writing-case[aria-pressed=true] {
+  background:var(--tint);
+  border-color:var(--border);
+  color:var(--strong);
+}
+#paper .paper-tools .quiet svg { width:16px; height:16px; }
+#writing-tools {
+  container-type:inline-size;
+  margin:10px 0 4px;
+  padding:12px;
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:15px;
+}
+#writing-tools :is(.line,.buttons,.writing-row) {gap:6px}
+#writing-tools .writing-row {display:flex;align-items:center}
+#writing-search .writing-row {display:grid;grid-template-columns:4em minmax(0,1fr) auto}
+#writing-search .writing-row label {font-weight:550;color:var(--dim);margin:0;font-size:13px}
+#writing-tools .writing-row + .writing-row {margin-top:8px}
+#writing-tools input {flex:1;min-height:35px;padding:6px 10px;font-size:14px}
+#writing-tools button {font-size:13px;padding:5px 11px;min-height:34px}
+#writing-tools button.icon {padding:4px}
+#writing-tools button.icon:hover {color:var(--strong)}
+#writing-prev svg {transform:rotate(180deg)}
+#writing-tools .line, #writing-heading-count {display:flex;align-items:center;min-height:28px;margin-top:6px}
+#writing-tools #writing-undo {min-height:26px;padding:2px 6px}
+#writing-tools #writing-context {
+  display:block; width:100%;
+  font:14px/1.6 ui-monospace,monospace;
+  text-align:left; overflow-wrap:anywhere; white-space:pre-wrap;
+  background:var(--veil);color:var(--ink);border-radius:9px;
+  margin-top:3px;
+}
+#writing-tools #writing-context:hover {border-color:var(--border)}
+#writing-context mark {
+  padding:1px;
+  background:var(--tint);color:var(--strong);
+  border-bottom:2px solid var(--brand);
+}
+#writing-headings {max-height:min(33dvh,280px);overflow:auto}
+#writing-headings button {width:100%;display:flex;border-radius:9px;text-align:left;outline-offset:-2px}
+#writing-headings strong {font:600 12px/1.4 ui-monospace,monospace;color:var(--teal)}
+#writing-headings span {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+#writing-headings small {font-size:12px}
+#confirm-text .writing-change {display:block;overflow-wrap:anywhere}
+@container (max-width:360px) {
+  #writing-search .writing-row {grid-template-columns:4em minmax(0,1fr)}
+  #writing-tools .writing-row .buttons {grid-column:1/-1;justify-content:flex-end}
+}

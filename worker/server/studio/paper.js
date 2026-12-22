@@ -5,6 +5,7 @@ import { dispatchAccess } from "./workflow.js";
 import { caseBrowser, caseLine } from "./cases.js";
 import { archivePicker, draftView } from "./reader.js";
 import { revealRange, reviewGuide } from "./review-guide.js";
+import { writingTools } from "./writing-tools.js";
 
 export const venues = {
   cvpr2025: "CVPR 2025",
@@ -444,6 +445,7 @@ export function bindPaper(helpers) {
     venue = $("paper-venue");
   const state = { modified: false };
   const draft = draftView(helpers, state);
+  const tools = writingTools(helpers, draft);
   const ledger = ledgerView(helpers, draft.edit, draft.repair);
   let historicalPin = false;
   let source, pending, originalPin, lastSnapshot, auth, expiryTimer, allowed = false;
@@ -477,6 +479,7 @@ export function bindPaper(helpers) {
     $("paper-audit").disabled = busy || !title.value.trim() ||
       !editor.value.trim();
     title.readOnly = editor.readOnly = venue.disabled = busy;
+    tools.refresh();
     $("paper-project").disabled = $("paper-bundle").disabled = !ready;
     $("paper-plan").disabled = $("paper-prepare").disabled = !ready;
     $("paper-prepare").hidden = !!state.prepared || !!state.started;
@@ -697,6 +700,7 @@ export function bindPaper(helpers) {
           historicalPin = !!savedPin;
           originalPin = pin || savedPin;
           $("paper-receipt").open = false;
+          tools.reset();
           draft.reset();
           state.modified = false;
           show(snapshot, request);
@@ -757,6 +761,7 @@ export function bindPaper(helpers) {
     replace(() => {
       helpers.onChange();
       originalPin = source = lastSnapshot = null;
+      tools.reset();
       draft.reset();
       $("paper-original-sha").textContent = "";
       $("case-content").replaceChildren();

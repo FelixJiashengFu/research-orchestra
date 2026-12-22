@@ -1,9 +1,12 @@
 // No frameworks or external assets. Every title, report and provider response
 // is untrusted text. Only the browser's own local API accepts actions.
 import { locale, onLanguageChange, problemMessage, t, ui } from "./i18n.js";
-import { dispatchAccess, inspectStage, runList, updateProgress } from "./workflow.js";
+import { dispatchAccess, inspectStage, runList, untouched, updateProgress } from "./workflow.js";
+import { bindRunGuide } from "./run-guide.js";
 import { caseBrowser } from "./cases.js";
+import { bindComparison } from "./comparison.js";
 import { bindTableHelp, inputLines } from "./table-help.js";
+import { bindDesignTools } from "./design-tools.js";
 import { bindWorkbench } from "./workbench.js";
 import { bindMath } from "./math.js";
 import { bindRecovery } from "./recovery.js";
@@ -318,6 +321,7 @@ function changed(record = true) {
       true;
   $("prepare").hidden = $("save-plan").hidden = false;
   $("preview-error").textContent = "";
+  designTools.update();
   clearTimeout(debounce);
   debounce = setTimeout(async () => {
     const data = request();
@@ -342,11 +346,19 @@ function changed(record = true) {
         "Complete the form to preview the plan.",
       );
       $("route-note").textContent = "";
+    } finally {
+      if (version === designVersion) designTools.update();
     }
   }, 180);
 }
 function renderSources(refresh = true, record = true) {
   const list = $("source-list");
+  designTools.usage();
+  const undo = $("undo-source");
+  if (refresh) {
+    undo.hidden = true;
+    undo.onclick = null;
+  }
   list.replaceChildren();
   $("source-count").textContent = sources.length + inputs.length;
   [...sources, ...inputs].forEach((s, i) => {
@@ -356,17 +368,30 @@ function renderSources(refresh = true, record = true) {
       text("strong", s.title || s.name || s.ref),
       text("small", ui(kindNames[s.kind]) + " · " + (s.ref || t("本机文件", "Local file"))),
     );
+    const view = button(t("查看", "View"), () => designTools.view(s, i + 1), "quiet source-view");
+    view.setAttribute("aria-haspopup", "dialog");
+    view.setAttribute("aria-label", view.textContent + " S" + (i + 1));
     const remove = button("", () => {
+      const before = { refs: [...sources], files: [...inputs], table: registeredTable };
       if (i < sources.length) sources.splice(i, 1);
       else {
         if (s.name === "comparison.csv") registeredTable = null;
         inputs.splice(i - sources.length, 1);
       }
       renderSources();
+      undo.hidden = false;
+      undo.onclick = () => {
+        sources = before.refs;
+        inputs = before.files;
+        registeredTable = before.table;
+        renderSources();
+        list.children[i].querySelector(".source-view").focus();
+      };
+      undo.focus();
     }, "icon");
     remove.append(icon("close"));
     remove.setAttribute("aria-label", t("移除 ", "Remove ") + (s.title || s.name || s.ref));
-    row.append(text("span", "S" + (i + 1), "index"), body, remove);
+    row.append(text("span", "S" + (i + 1), "index"), body, view, remove);
     list.append(row);
   });
   if (refresh) changed(record);
@@ -449,12 +474,18 @@ $("search").onclick = () => sourceDialog(false);
 $("manual").onclick = () => sourceDialog(true);
 async function addSource(record) {
   const version = designVersion;
+  if (sources.length + inputs.length >= 24) {
+    throw new Error(t("含附件在内最多添加 24 项资料。", "Use up to 24 sources including attachments."));
+  }
   const result = await api("sources", { sources: [...sources, record] });
   if (result.duplicates) {
     throw new Error(t("这项资料已在清单中。", "This source is already in the list."));
   }
   if (version !== designVersion) {
     throw new Error(t("资料已更新，请再添加一次。", "Sources changed. Add this item again."));
+  }
+  if (result.sources.some((s) => s.ref.startsWith("repo:"))) {
+    throw new Error(t("本地资料请通过文件导入。", "Attach a file to add a local source."));
   }
   sources = result.sources;
   renderSources();
@@ -772,6 +803,10 @@ function summaries(rows) {
 }
 let tableIssue = "", caseState, tableKind = "sample", analysisEdited = false, importVersion = 0;
 const tableHelp = bindTableHelp({ $, text, button, toast });
+const details = bindComparison({
+  $, text, button, icon, svg, signed, trend, download, setOptions,
+  locate: tableHelp.locate,
+});
 function simulatedTable() {
   return tableKind === "sample" || tableKind === "sample-edited";
 }
@@ -790,6 +825,7 @@ function setTableKind(kind) {
 }
 function renderChart() {
   if (!comparison || tab !== "compare") return;
+  details.update(comparison, simulatedTable());
   const index = Number($("which").value) || 0;
   const { summary, evidence } = comparison;
   const stats = summary.rounds[index];
@@ -825,8 +861,8 @@ function renderChart() {
     text(
       "p",
       t(
-        "统计与导出始终包含全部样本。正值表示优于基线。SD 为配对差值的样本标准差，不表示统计显著性。",
-        "Statistics and exports always use all pairs. A positive gain favors the method. SD is the sample standard deviation of paired differences. No significance test was performed.",
+        "统计、报告和证据 JSON 始终包含全部样本。正值表示优于基线。SD 为配对差值的样本标准差，不表示统计显著性。",
+        "Statistics, reports and evidence JSON always use all pairs. A positive gain favors the method. SD is the sample standard deviation of paired differences. No significance test was performed.",
       ),
       "hint",
     ),
@@ -837,6 +873,7 @@ function invalidate(pending = false) {
   analysisVersion++;
   importVersion++;
   comparison = caseState = null;
+  details.update(null);
   $("compute").disabled = false;
   tableIssue = $("table-error").textContent = "";
   $("case-panel").hidden = true;
@@ -1000,6 +1037,7 @@ $("export-md").onclick = () => download("paired-report.md", comparison.markdown)
 $("export-json").onclick = () => download("evidence.json", comparison.evidence);
 
 let selectedRun = "", runListVersion = 0;
+const runGuide = bindRunGuide({ $, button, text, icon, svg, stageName, states, download, startRetry });
 function resetRunFilters() {
   $("run-filter").value = "all";
   $("run-query").value = "";
@@ -1016,18 +1054,22 @@ $("history-archive").onclick = () => {
   selectTab("paper");
   $("paper-reopen").click();
 };
-function clearReport() {
+function clearReport(keepGuide = false) {
+  if (!keepGuide) {
+    runGuide.clear();
+    $("report-note").textContent = "";
+  }
   report = null;
   $("run-empty").hidden = $("run-stats").hidden = true;
   $("report-export").hidden = $("manuscript").hidden = true;
   $("manuscript").textContent = "";
   $("run-controls").hidden = true;
   $("readiness").textContent = "";
-  $("progress").replaceChildren();
   $("run-results").replaceChildren();
 }
 async function loadRuns() {
   const version = ++runListVersion;
+  if ($("runs").value !== selectedRun) clearReport();
   try {
     const result = await api("info");
     if (version !== runListVersion || tab !== "history") return;
@@ -1065,7 +1107,6 @@ async function loadStatus() {
   if (!runId) {
     clearReport();
     $("run-empty").hidden = !!info.studies.length;
-    $("report-note").textContent = "";
     if (info.studies.length) {
       $("run-results").append(
         text("p", t("没有符合条件的研究记录。", "No runs match your filters."), "hint"),
@@ -1078,13 +1119,11 @@ async function loadStatus() {
     return;
   }
   const current = () => v === statusVersion && tab === "history" && runId === selectedRun;
+  let readingReport = false;
   try {
     const status = await api("status", { runId });
     if (!current()) return;
-    const openReviews = new Set(
-      Array.from($("progress").querySelectorAll("details[open]"), (el) => el.dataset.stage),
-    );
-    clearReport();
+    clearReport(true);
     updateProgress($, status);
     const active = status.stages.some((t) =>
       ["queued", "preparing", "running", "finishing"].includes(t.state)
@@ -1095,6 +1134,7 @@ async function loadStatus() {
       Object.assign(study, { active, ready: status.ready });
       if (runList($, info.studies, runId) !== runId) return filterRuns();
     }
+    $("readiness").dataset.group = status.ready ? "complete" : active ? "active" : "attention";
     $("readiness").textContent = status.ready
       ? t("可导出", "Ready to export")
       : active
@@ -1102,59 +1142,17 @@ async function loadStatus() {
       : status.stale.length
       ? t("证据已过期", "Stale evidence")
       : t("需要检查", "Needs attention");
-    $("report-note").textContent = active
-      ? t("新结果会自动显示。", "Results update automatically.")
-      : status.ready
+    $("report-note").textContent = status.ready
       ? t("正在核对提交并读取稿件…", "Verifying the commit and reading the manuscript…")
-      : t(
-        "请查看未通过的阶段和复核意见。修正后，再继续尚未启动的任务。",
-        "Check failed stages and reviewer notes. Make corrections before resuming pending tasks.",
-      );
-    for (const task of status.stages) {
-      const stage = text("div", "", "stage");
-      const stale = status.stale.includes(task.id);
-      const needsWork = stale ||
-        ["failed", "timeout", "cancelled", "interrupted"].includes(task.state);
-      stage.append(
-        text("span", stageName(task.id)),
-        text(
-          "span",
-          stale ? t("输入过期", "Stale input") : ui(states[task.state] || task.state),
-          needsWork ? "worse" : task.state === "done" ? "better" : "",
-        ),
-      );
-      if (control && !active && task.state !== "blocked" && !status.ready) {
-        stage.append(button(t("重试", "Retry"), () => startRetry(task.id), "quiet"));
-      }
-      stage.append(
-        text(
-          "small",
-          task.engine +
-            (task.attempt
-              ? t(" · 第 ", " · Attempt ") + task.attempt + t(" 次", "")
-              : t(" · 尚未运行", " · Not started")) +
-            (task.head ? " · " + task.head.slice(0, 10) : ""),
-        ),
-      );
-      if (task.error) stage.append(text("small", task.error, "error"));
-      if (task.review) {
-        const info = document.createElement("details");
-        info.dataset.stage = task.id;
-        info.open = openReviews.has(task.id);
-        info.append(
-          text("summary", t("复核意见", "Review notes")),
-          text("p", task.review, "hint"),
-        );
-        stage.append(info);
-      }
-      $("progress").append(stage);
-    }
+      : "";
     $("run-controls").hidden = !control || status.ready;
     $("stop").hidden = !active;
-    const untouched = (item) => !item.attempt && ["blocked", "interrupted"].includes(item.state);
     $("resume").hidden = active || status.stale.length > 0 ||
       status.stages.some((item) => item.state !== "done" && !untouched(item)) ||
       !status.stages.some(untouched);
+    runGuide.render(status, {
+      runId, active, control, resumable: !$("resume").hidden,
+    });
     if (status.rounds.length) {
       $("run-results").append(
         summaries(status.rounds),
@@ -1166,6 +1164,7 @@ async function loadStatus() {
       );
     }
     if (status.ready) {
+      readingReport = true;
       const result = await api("report", { runId });
       if (!current()) return;
       report = result;
@@ -1183,8 +1182,12 @@ async function loadStatus() {
     } else if (active) historyTimer = setTimeout(loadStatus, 2300);
   } catch (e) {
     if (current()) {
-      clearReport();
-      $("report-note").textContent = e.message;
+      if (readingReport) runGuide.reportUnavailable();
+      else clearReport();
+      $("report-note").replaceChildren(
+        text("span", e.message, "error"),
+        button(t("重新读取", "Try again"), loadRuns, "quiet"),
+      );
     }
   }
 }
@@ -1278,6 +1281,7 @@ function renderAccess() {
 function updateInfo(current) {
   info = current;
   workbench.update(current);
+  designTools.update();
   drafts.update(current.launch);
   recovery.update(current.launch);
   renderAccess();
@@ -1508,6 +1512,15 @@ globalThis.addEventListener("beforeunload", (e) => {
     e.returnValue = true;
   }
 });
+const designTools = bindDesignTools({
+  $, api, text, icon, button, toast, download, request, stageName,
+  inspect: () => ({ route: preview, info }),
+  add(records) {
+    sources.push(...records);
+    renderSources();
+  },
+});
+designTools.usage();
 const workbench = bindWorkbench({
   saveDraft: drafts.saveCurrent,
   previewPaper: (input) => paper.open(input),

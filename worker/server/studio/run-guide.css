@@ -1,0 +1,86 @@
+/* Stage numbers match the private diagnostic export. The ring and timeline
+   also label every status in text for people who don't distinguish colors. */
+#history [data-group=complete] {--stage-color:var(--teal)}
+#history [data-group=active] {--stage-color:var(--brand)}
+#history [data-group=waiting] {--stage-color:var(--dim)}
+#history [data-group=attention] {--stage-color:var(--red)}
+#history .analysis-layout {grid-template-columns:minmax(330px, 0.95fr) minmax(0,1.5fr)}
+#history .history-entry, #history .chart-sheet {min-width:0}
+#history .history-entry {container-type:inline-size}
+#history .heading {margin-bottom:6px}
+#readiness[data-group] {color:var(--stage-color)}
+#run-meter {appearance:none;border:none;border-radius:12px;background:var(--rule);overflow:hidden}
+#run-meter::-webkit-progress-bar {background:transparent}
+#run-meter::-webkit-progress-value {background:var(--teal);border-radius:12px}
+#run-meter::-moz-progress-bar {background:var(--teal);border-radius:12px}
+#history #progress {margin:7px -8px 0;padding:3px 8px;max-height:min(54dvh,680px);overflow:auto}
+#history #progress:empty {display:none}
+#stage-tools {display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:16px}
+#stage-tools select {width:auto;max-width:100%;flex:1;min-height:36px;font-size:13px;padding:5px 10px}
+#stage-tools .quiet {font-size:13px;min-height:34px;padding:6px 8px}
+#history .stage {position:relative;gap:3px 9px;padding:12px 0 12px 39px;overflow-wrap:anywhere}
+#history .stage span:first-child {font-weight:600}
+#history .stage-state {color:var(--stage-color);font-size:13px;font-weight:550}
+#history .stage-index {
+  position:absolute;left:0;top:12px;
+  display:grid;place-items:center;
+  width:29px;height:29px;border-radius:50%;
+  font-size:12px;color:var(--stage-color);background:var(--surface);
+  border:1px solid color-mix(in srgb,var(--stage-color) 45%,transparent);
+}
+#history .stage[data-group=attention] .stage-index {background:var(--red);color:var(--white);border:none}
+[data-theme=dark] #history .stage[data-group=attention] .stage-index {color:var(--ground)}
+#history .stage[data-group=active] .stage-index {box-shadow:0 0 0 3px var(--tint)}
+#history .stage:focus, #run-next:focus {outline:2px solid var(--brand);outline-offset:1px;border-radius:10px}
+#history .stage small {font-size:12.5px}
+#history .stage .error {font-size:13px}
+#history .stage summary {color:var(--brand);cursor:pointer;font-size:13px;min-height:28px;padding-block:3px}
+#history .stage details p {background:var(--veil);padding:10px 12px;border-radius:10px;margin-top:2px}
+#history .stage button {font-size:13px;padding-inline:7px}
+#history .stage[data-group=attention] button {background:var(--surface);box-shadow:var(--press-shadow)}
+#history #run-controls:has(button:not([hidden])) {margin-top:12px}
+#run-guide {margin-block:15px 12px}
+.run-overview {display:grid;grid-template-columns:minmax(112px,.43fr) 1fr;gap:18px;align-items:center;padding-block:5px 20px}
+#stage-chart {position:relative;display:grid;place-content:center;text-align:center;aspect-ratio:1;max-width:150px;width:100%;margin:auto}
+#stage-chart svg {position:absolute;inset:0;width:100%;height:100%;stroke-width:9px}
+#stage-chart circle {stroke:var(--stage-color);stroke-linecap:butt}
+#stage-chart strong {font-size:clamp(22px,5.5cqi,31px);letter-spacing:-.03em;line-height:1.15}
+#stage-chart small {font-size:12px}
+#stage-legend {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#stage-legend button {
+  gap:8px;justify-content:start;text-align:left;font-size:13px;
+  padding:8px 12px;min-height:44px;color:var(--ink);background:var(--veil);
+  box-shadow:none;border-radius:12px;border:1px solid transparent;
+}
+#stage-legend button::before {content:"";width:10px;height:10px;flex:none;border-radius:3px;background:var(--stage-color)}
+#stage-legend button strong {margin-left:auto;font-size:18px;color:var(--stage-color)}
+#stage-legend button:hover, #stage-legend button[aria-pressed=true] {background:var(--surface);border-color:var(--stage-color)}
+#stage-legend button[aria-pressed=true] span {font-weight:700}
+#run-next {padding:16px 18px 18px;border-radius:16px;background:var(--veil);border-left:4px solid var(--stage-color);scroll-margin:20px}
+#run-next .line {gap:6px}
+#next-step {margin:0;color:var(--stage-color);font-size:17px;overflow-wrap:anywhere}
+#run-advice {font-size:14px;line-height:1.75;margin:7px 0 12px}
+#next-issue {font-size:13px;min-height:32px;padding:4px 8px}
+#stage-jump, #download-status {font-size:13px;min-height:36px}
+#stage-jump {gap:9px;color:var(--brand)}
+.run-summary {display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:18px}
+.run-summary small {flex:1 1 160px;line-height:1.5}
+#run-results:not(:empty) {padding-top:8px}
+#report-note .quiet {font-size:13px}
+@container (max-width:510px) {
+  .run-overview {gap:12px}
+  #stage-legend button {display:grid;grid-template-columns:auto 1fr;gap:2px 8px;align-content:center;padding:8px 10px}
+  #stage-legend button strong {grid-column:2;margin:0}
+}
+@container (max-width:370px) {
+  .run-overview {grid-template-columns:1fr;gap:12px;padding-bottom:14px}
+  #stage-chart {max-width:108px}
+  #stage-chart small {font-size:11px}
+  #run-next {padding:12px}
+  #history .stage {padding-left:34px}
+  #history .stage span:first-child {flex-basis:42%}
+}
+@media(max-width:960px) {
+  #history .analysis-layout {grid-template-columns:minmax(0,1fr)}
+  #history #progress {max-height:45dvh}
+}

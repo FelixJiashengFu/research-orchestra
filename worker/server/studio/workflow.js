@@ -115,11 +115,25 @@ export function runList($, studies, selected) {
   return $("runs").value;
 }
 
+// The status endpoint exposes no dependency edges or timing estimates.
+// Use the same completed-stage rule as studyRuns(), including review verdicts.
+export const untouched = (task) => !task.attempt && ["blocked", "interrupted"].includes(task.state);
+
+export function stageGroup(task, stale) {
+  if (stale || (task.state === "done" && task.verdict && task.verdict !== "PASS")) {
+    return "attention";
+  }
+  if (task.state === "done") return "complete";
+  if (task.state === "queued" || task.state === "blocked" || untouched(task)) return "waiting";
+  if (["preparing", "running", "finishing"].includes(task.state)) return "active";
+  return "attention";
+}
+
 export function updateProgress($, status) {
-  const completed = status.stages.filter((stage) =>
-    stage.state === "done" &&
-    !status.stale.includes(stage.id) && (!stage.verdict || stage.verdict === "PASS")
-  ).length;
+  const completed =
+    status.stages.filter((stage) =>
+      stageGroup(stage, status.stale.includes(stage.id)) === "complete"
+    ).length;
   const total = status.stages.length;
   $("run-meter").max = Math.max(1, total);
   $("run-meter").value = completed;

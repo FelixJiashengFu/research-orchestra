@@ -11,12 +11,12 @@
 从研究设计、并行实验到论文核稿，使用同一份可复算的证据。
 
 [![Offline checks](https://github.com/FelixJiashengFu/research-orchestra/actions/workflows/integration.yml/badge.svg)](https://github.com/FelixJiashengFu/research-orchestra/actions/workflows/integration.yml)
-[![Plugin 0.5.0](https://img.shields.io/badge/plugin-0.5.0-0069da)](.codex-plugin/plugin.json)
+[![Plugin 0.6.0](https://img.shields.io/badge/plugin-0.6.0-0069da)](.codex-plugin/plugin.json)
 [![Deno 2](https://img.shields.io/badge/Deno-2-102c47)](deno.json)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-0069da)](bridge)
 [![License](https://img.shields.io/badge/license-Apache--2.0%20%2B%20MIT-00837b)](NOTICE)
 
-**[下载 macOS 独立版 · Apple Silicon](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.5.0/Research-Orchestra-0.5.0-macOS-arm64.dmg)** · [全部安装包与校验值](https://github.com/FelixJiashengFu/research-orchestra/releases/tag/v0.5.0) · [安装说明](docs/macOS.md)
+**[下载 macOS 独立版 · Apple Silicon](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.6.0/Research-Orchestra-0.6.0-macOS-arm64.dmg)** · [全部安装包与校验值](https://github.com/FelixJiashengFu/research-orchestra/releases/tag/v0.6.0) · [安装说明](docs/macOS.md)
 
 [快速体验](#快速体验) · [核对一个样本](#核对一个样本) · [打开研究包续写](#打开研究包续写) · [从表格到论文](#从表格到论文) · [写作与排版](docs/writing.md) · [智能体插件](#智能体插件) · [开发与验证](#开发与验证) · [纸鹤原图](docs/brand.md)
 
@@ -27,9 +27,23 @@
 
 </div>
 
-## 自动保存与意外退出恢复 · main 源码版
+## v0.6.0　从一组异常读数查到原文
 
-**现在从 [源码启动](#快速体验) 即可使用。** 上方 v0.5.0 安装包仅提供手动草稿。
+在概览切到 **质控误差 → 查看分析 → 跨方案对照与 CSV**，选择「有升有降」。同一份模拟数据里，QC-03 在线性拟合下误差增加 0.05 mg/L，在加权拟合下却减少 0.02 mg/L。点样本编号，直接回到输入表的原始行。
+
+<p align="center"><img width="850" src="docs/images/comparison.png" alt="按退步程度排列的质控数据，逐行对照两种方法与同一基线的差值"></p>
+
+| 我想做什么 | 入口与结果 |
+| --- | --- |
+| 追查反例 | 数据分析 → 跨方案对照。可按样本搜索、筛选和排序，导出全部或所有匹配分页的 CSV。每个样本每种方法占一行，原始统计不随筛选变化。 |
+| 一次加入多条引用 | 研究设计 → [批量导入](docs/images/bulk.png)。每行一个 DOI 或 HTTPS 链接，可粘贴第二列标题。先检查格式和重复项，再添加。不会联网核实文献。 |
+| 和同事讨论计划 | 研究设计 → [检查与导出](docs/images/plan.png)。可预览、复制或下载 Markdown，包含问题、假设、来源名称和链接、各批任务，省略附件正文和引用笔记。分享前请自行核对。 |
+| 统一全文用词 | 论文工作室 → [查找替换](docs/images/write-tools.png)。⌘F 或 Ctrl+F 查找，Enter 和 Shift+Enter 切换。先预览，再替换一处或全部。修改后可撤销和重新核稿。点击「大纲」按 Markdown 标题跳转。 |
+| 确认运行卡在哪 | 运行与稿件 → [查看下一步](docs/images/run-guide.png)。按状态筛选，定位需修订或输入已过期的阶段，查看复核意见。排障摘要只列阶段序号、状态、尝试次数和复核结论。截图为模拟运行。 |
+
+按 `?` 查看常用快捷键，按 ⌘K 或 Ctrl+K 搜索命令。Mac 版会记住深色、浅色或跟随系统的选择。
+
+## 自动保存与意外退出恢复
 
 1. 编辑快速开题、研究设计、数据分析、论文或尚未创建的数学课题。停笔约 0.6 秒后开始保存，连续输入时约每 3.5 秒发起一次。看到「已自动保存」和时间，表示本机已写入那一版。
 2. 如果应用意外退出，重开后点概览的「查看并恢复」。也可以打开侧栏「自动保存与恢复」，搜索名称，点名称预览，再点「恢复」。有未保存的编辑时，先确认替换。恢复不会启动模型、重新派工或复用旧核稿结论。
@@ -41,7 +55,7 @@
 
 可从恢复面板关闭自动保存，已有副本会保留到主动删除。意外退出时，只能找回最后一次成功写入的内容。重要版本请另外手动存稿或导出研究包。
 
-## v0.5.0　从第一组样本到下一次续写
+## 新手练习与手动草稿
 
 点概览里的 **跟着示例做一遍**。加权拟合降低了平均误差，哪一组样本的误差却升高了？选中它，工作台就会把原始读数写进示例稿。全程使用模拟数据，无需登录，也不会启动模型。
 
@@ -60,7 +74,7 @@
 
 - **换语言，接着写。** 在侧栏底部或手机顶栏选择 `EN` / `中文`。Mac 菜单和工人面板同步切换。已有正文、原始表格、研究问题和证据保持原文。
 - **核对一条记录。** 从稿件点开 `[R2]`，按编号查样本，或只看变差的记录。修正前会标出差异，确认后只改对应行，还能撤销。
-- **从 ZIP 继续。** 工作台可直接打开 v0.3.0 至 v0.5.0 的研究包。先校验清单、复算原始观测，再恢复主题、模板和可编辑稿件。
+- **从 ZIP 继续。** 工作台可直接打开 v0.3.0 至 v0.6.0 的研究包。先校验清单、复算原始观测，再恢复主题、模板和可编辑稿件。
 
 [查看英文界面](docs/images/home-en.png) · [逐例核对](docs/images/case-details.png) · [核稿差异](docs/images/repair.png) · [任务详情](docs/images/stage.png) · [版本记录](CHANGELOG.md)
 

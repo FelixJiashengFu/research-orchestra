@@ -6,6 +6,10 @@ import {
   exerciseHistory,
   exercisePanel,
 } from "./workbench-scenarios.mjs";
+import { exerciseComparison } from "./comparison.mjs";
+import { exerciseWritingTools } from "./writing-tools.mjs";
+import { exerciseRunGuide } from "./run-guide.mjs";
+import { exerciseDesignTools } from "./design-tools.mjs";
 import { exerciseRecovery } from "./recovery-ui.mjs";
 import { exerciseGuidance } from "./guidance.mjs";
 import { exerciseReviewGuide } from "./review-guide.mjs";
@@ -118,6 +122,7 @@ async function checkWorkbench(page, url, dir, env, exercise) {
   const offline = new Set([
     "info",
     "preview",
+    "source-check",
     "analyze",
     "paper",
     "paper-venues",
@@ -150,8 +155,8 @@ async function checkWorkbench(page, url, dir, env, exercise) {
   });
   page.setDefaultTimeout(10_000);
   await page.goto(url.href);
+  await page.locator("#recipe-paper:enabled").waitFor();
   if (exercise) {
-    await page.locator("#recipe-paper:enabled").waitFor();
     await exercise(page, { checkLayout, expectRejection });
     assert.deepEqual([...rejected], []);
     assert.deepEqual(errors, []);
@@ -316,6 +321,10 @@ async function main() {
     };
     for (
       const exercise of [
+        exerciseDesignTools,
+        exerciseComparison,
+        exerciseWritingTools,
+        exerciseRunGuide,
         exerciseRecovery,
         exerciseTableHelp,
         exerciseReviewGuide,

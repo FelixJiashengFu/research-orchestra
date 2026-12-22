@@ -11,10 +11,10 @@
 Design a study, compare paired data and check a manuscript in one local workspace.
 
 [![Offline and browser checks](https://github.com/FelixJiashengFu/research-orchestra/actions/workflows/integration.yml/badge.svg)](https://github.com/FelixJiashengFu/research-orchestra/actions/workflows/integration.yml)
-[![Plugin 0.5.0](https://img.shields.io/badge/plugin-0.5.0-0069da)](.codex-plugin/plugin.json)
+[![Plugin 0.6.0](https://img.shields.io/badge/plugin-0.6.0-0069da)](.codex-plugin/plugin.json)
 [![License](https://img.shields.io/badge/license-Apache--2.0%20%2B%20MIT-00837b)](NOTICE)
 
-**[Download for Apple Silicon](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.5.0/Research-Orchestra-0.5.0-macOS-arm64.dmg)** · [ZIP and checksums](https://github.com/FelixJiashengFu/research-orchestra/releases/tag/v0.5.0) · [Mac guide](docs/macOS.en.md)
+**[Download for Apple Silicon](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.6.0/Research-Orchestra-0.6.0-macOS-arm64.dmg)** · [ZIP and checksums](https://github.com/FelixJiashengFu/research-orchestra/releases/tag/v0.6.0) · [Mac guide](docs/macOS.en.md)
 
 [Start locally](#start-locally) · [Inspect a sample](#inspect-a-sample) · [Reopen a study](#reopen-a-study) · [Agent plugins](#agent-plugins) · [Release notes](CHANGELOG.md)
 
@@ -22,9 +22,18 @@ Design a study, compare paired data and check a manuscript in one local workspac
 
 </div>
 
-## Autosave and recovery on main
+## New in v0.6.0
 
-[Run from source](#start-locally) for autosave. The v0.5.0 downloads above support manual drafts.
+Try **QC error → Analyze → Compare & CSV → Mixed results**. For QC-03 the linear fit increases error by 0.05 mg/L, while the weighted fit reduces it by 0.02 mg/L. Select the ID to jump to the original input. CSV exports include every page of the selected set, one row per sample and method. Filtering leaves the full analysis intact.
+
+- In **Study design**, paste one DOI or HTTPS URL per line with an optional second title column. Check duplicates and formatting locally. This does not verify the publications. **Check & export** previews a Markdown plan without attachment bodies or source notes. Review questions and URLs before sharing.
+- In **Paper studio**, press ⌘F or Ctrl+F. Use Enter and Shift+Enter to move between matches. Preview one replacement or all, then undo or recheck. **Outline** searches Markdown headings.
+- In **Runs & drafts**, filter stages by status, find review notes and identify expired inputs. The downloaded troubleshooting summary is limited to stage numbers, states, attempts and review verdicts.
+- Press `?` outside text fields for shortcuts. Mac remembers your light, dark or system appearance.
+
+[Reference import](docs/images/bulk.png) · [Study checks](docs/images/plan.png) · [Method comparison](docs/images/comparison.png) · [Writing tools](docs/images/write-tools.png) · [Simulated run](docs/images/run-guide.png)
+
+## Autosave and recovery
 
 1. Edit a quick question, study design, table, paper or a new math problem. Saves start after 600 ms of inactivity or about every 3.5 seconds during continuous typing. The timestamp appears after the local write succeeds.
 2. After an interruption, choose **Review and restore** on Overview or **Autosave & recovery** in the sidebar. Search by name or type and select a title to preview it. Restoring inputs does not start workers or reuse review results.
@@ -36,7 +45,7 @@ Autosave is on by default. Plain-text copies under `~/.research-orchestra/recove
 
 Turn autosave off in the recovery panel. Existing copies remain until you delete them. A crash can lose edits after the most recent successful save. Keep important versions as manual drafts or exported study archives.
 
-## New in v0.5.0
+## Walkthrough and manual drafts
 
 Choose **Try a walkthrough** on the overview. Mean error fell, but which sample got worse? Select it and check its original readings in a short sample draft. The exercise uses simulated data and requires no account or model.
 
@@ -100,7 +109,7 @@ Checks cover source and round markers, the original seven-column summary rows, s
 
 ## Reopen a study
 
-Choose **Open study ZIP** in Paper studio or Runs & drafts. The workbench verifies the nine-file archive, recomputes raw observations and checks them against the saved ledger. A separately retained manifest SHA-256 can identify the intended version. The editor accepts workbench archives from v0.3.0 through v0.5.0 up to 8 MiB.
+Choose **Open study ZIP** in Paper studio or Runs & drafts. The workbench verifies the nine-file archive, recomputes raw observations and checks them against the saved ledger. A separately retained manifest SHA-256 can identify the intended version. The editor accepts workbench archives from v0.3.0 through v0.6.0 up to 8 MiB.
 
 Imported evidence gets a fresh audit. It does not inherit local review approval. An invalid file leaves your open draft intact. A valid checksum confirms integrity only. Verify the authorship and evidence independently.
 
