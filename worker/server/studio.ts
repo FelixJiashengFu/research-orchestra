@@ -3,6 +3,7 @@
 import { draftWithCodex } from "./codex-draft.ts";
 import { chatGPTOnly, requireChatGPT, subscriptionStatus } from "./subscription.ts";
 import { core } from "./core.ts";
+import { draftBytes, DraftError, draftOperation, draftTooLarge } from "./drafts.ts";
 import { math } from "./mathematics.ts";
 import { presentEngines, workerDepth } from "./engines.ts";
 import * as H from "./harness.ts";
@@ -32,6 +33,13 @@ const headers = {
 const json = (value: unknown, status = 200) => Response.json(value, { status, headers });
 const error = (message: string, status: number) => json({ error: message }, status);
 const assets = new Map([
+  ["/studio/table-help.css", ["./studio/table-help.css", "text/css"]],
+  ["/studio/table-help.js", ["./studio/table-help.js", "text/javascript"]],
+  ["/studio/review-guide.css", ["./studio/review-guide.css", "text/css"]],
+  ["/studio/review-guide.js", ["./studio/review-guide.js", "text/javascript"]],
+  ["/studio/guidance.css", ["./studio/guidance.css", "text/css"]],
+  ["/studio/walkthrough.js", ["./studio/walkthrough.js", "text/javascript"]],
+  ["/studio/drafts.js", ["./studio/drafts.js", "text/javascript"]],
   ["/studio", ["./studio/index.html", "text/html"]],
   ["/studio/app.js", ["./studio/app.js", "text/javascript"]],
   ["/studio/paper.js", ["./studio/paper.js", "text/javascript"]],
@@ -358,16 +366,31 @@ export async function studioHandler(
     req.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !==
       "application/json"
   ) return error("Expected JSON", 415);
+  const op = url.pathname.slice("/studio/api/".length);
+  if (["draft-list", "draft-save", "draft-read", "draft-delete"].includes(op)) {
+    if (!permitted(req)) return error("请使用专用工作台链接。", 403);
+    const secret = launchSecret;
+    try {
+      const data = await readJson(req.body, op === "draft-save" ? draftBytes : 1024);
+      if (!fresh(secret)) return error("请使用专用工作台链接。", 403);
+      const a = object(data);
+      if (a !== data) return error("草稿格式无效，请检查输入。", 400);
+      if ((op === "draft-save" || op === "draft-delete") && a.confirm !== true) {
+        return error("请先确认本次操作。", 403);
+      }
+      return json(await draftOperation(op, a));
+    } catch (e) {
+      if (e instanceof Error && (e.message === "Body too large" || e.message === draftTooLarge)) {
+        return error(draftTooLarge, 413);
+      }
+      return error(e instanceof DraftError ? e.message : "草稿格式无效，请检查输入。", 400);
+    }
+  }
   try {
     const paper = /^\/studio\/api\/paper(?:$|-)/.test(url.pathname);
     const data = await readJson(req.body, paper && permitted(req) ? paperBytes : 2_500_000);
     if (object(data) !== data) throw new Error("Expected an object");
-    return await action(
-      req,
-      url.pathname.slice("/studio/api/".length),
-      object(data),
-      info,
-    );
+    return await action(req, op, object(data), info);
   } catch (e) {
     return error(
       e instanceof Error ? e.message.slice(0, 600) : "检查输入后重试。",

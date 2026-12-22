@@ -77,6 +77,15 @@ paint();
 // Map application validation messages only. Unknown diagnostics keep their
 // original detail, including filenames and external tool output.
 const errors = {
+  "请先确认本次操作。": "Confirm this action first.",
+  "草稿名称需为 1 至 100 个字符。": "Use a draft name of 1 to 100 characters.",
+  "草稿格式无效，请检查输入。": "Invalid draft format. Check the input.",
+  "每份本机草稿不能超过 8 MiB。": "Each local draft must be 8 MiB or smaller.",
+  "已有 30 份本机草稿，请先手动删除不需要的草稿。":
+    "You have 30 local drafts. Delete an unneeded draft before saving another.",
+  "草稿不存在或已损坏，请刷新列表。": "This draft is missing or damaged. Refresh the list.",
+  "无法访问本机草稿，请检查目录权限和可用空间。":
+    "Cannot access local drafts. Check folder permissions and available space.",
   "每条记录请单独占一行，检查引号是否闭合。":
     "Use one line per record. Check that all quotes are closed.",
   "基线后可添加 1 至 3 个方案列。": "Include one to three method columns after the baseline.",

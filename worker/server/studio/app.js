@@ -3,8 +3,10 @@
 import { locale, onLanguageChange, problemMessage, t, ui } from "./i18n.js";
 import { dispatchAccess, inspectStage, runList, updateProgress } from "./workflow.js";
 import { caseBrowser } from "./cases.js";
+import { bindTableHelp, inputLines } from "./table-help.js";
 import { bindWorkbench } from "./workbench.js";
 import { bindMath } from "./math.js";
+import { bindDrafts } from "./drafts.js";
 import { bindPaper } from "./paper.js";
 const $ = (id) => document.getElementById(id);
 const session = new URLSearchParams(location.hash.slice(1)).get("session");
@@ -90,6 +92,12 @@ async function api(action, body = {}, signal, pin) {
     },
     body: uploading ? body : JSON.stringify(body),
     signal,
+  }).catch((error) => {
+    if (signal?.aborted) throw error;
+    throw new Error(t(
+      "无法连接本机工作台。请先复制未保存的内容，再检查服务或重新打开应用。",
+      "Cannot reach the local workbench. Copy unsaved edits before checking the service or reopening the app.",
+    ));
   });
   if (response.ok && (action === "archive" || action === "paper-bundle")) {
     return await response.blob();
@@ -261,8 +269,35 @@ function drawPlan(batch, plan) {
       "Proposal only. No experiments or project edits.",
     );
 }
-let debounce, lastRoute, expiryTimer;
+// Make the reason for a disabled action actionable, including on phones
+// where the corresponding input can be more than a screen away.
+function designNext() {
+  const next = $("design-next");
+  let field, label;
+  if (!$("study-goal").value.trim()) {
+    field = "study-goal";
+    label = t("先填写研究问题", "Enter a research question");
+  } else if ($("rounds").value !== "0" && !(sources.length + inputs.length)) {
+    field = "attach";
+    label = t("为实验添加资料", "Add a source for this experiment");
+  } else if (!$("budget").value || !$("budget").validity.valid) {
+    field = "budget";
+    label = t("填写正整数预算", "Enter a positive token budget");
+  }
+  next.hidden = !field;
+  if (field) {
+    next.replaceChildren(icon("arrow"), label);
+    next.onclick = () => {
+      $(field).focus();
+      $(field).scrollIntoView({ block: "center" });
+    };
+  }
+}
+let debounce, lastRoute, expiryTimer, previewIssue;
 function changed() {
+  drafts.changed("design");
+  designNext();
+  previewIssue = "";
   const version = ++designVersion;
   lastRoute = prepared = preview = null;
   clearTimeout(expiryTimer);
@@ -290,6 +325,7 @@ function changed() {
       $("prepare").disabled = $("save-plan").disabled = false;
     } catch (e) {
       if (version !== designVersion) return;
+      previewIssue = typeof e.cause === "string" ? e.cause : e.message;
       $("preview-error").textContent = e.message;
       $("flow").replaceChildren();
       $("route-count").textContent = t(
@@ -601,11 +637,12 @@ const fmt = (value) =>
   value === null ? "—" : Number(value).toLocaleString(locale(), { maximumSignificantDigits: 7 });
 const signed = (value) => (value > 0 ? "+" : "") + fmt(value);
 const trend = (v) => v > 0 ? "better" : v < 0 ? "worse" : "";
+function hasDesign() {
+  return $("study-goal").value || $("hypothesis").value || sources.length || inputs.length ||
+    $("rounds").value !== "0" || $("budget").value !== "120000";
+}
 function resetWith(action) {
-  if (
-    $("study-goal").value || $("hypothesis").value || sources.length ||
-    inputs.length
-  ) {
+  if (hasDesign()) {
     confirmAction(
       t("替换当前设计？", "Replace your design?"),
       t(
@@ -632,7 +669,7 @@ function useForStudy(sample) {
     };
     const what = values.metric + "（" + values.unit + "）";
     const better = values.direction === "minimize" ? t("更低", "lower") : t("更高", "higher");
-    const simulated = sample || tableKind === "sample";
+    const simulated = sample || simulatedTable();
     $("study-goal").value = t(
       "以输入表中的每个 caseId 为一个配对样本，比较各方案与基线的" + what +
         "。每轮按列顺序分析一个方案，指标" + better +
@@ -721,25 +758,22 @@ function summaries(rows) {
   return wrap;
 }
 let tableIssue = "", caseState, tableKind = "sample", analysisEdited = false, importVersion = 0;
+const tableHelp = bindTableHelp({ $, text, button, toast });
+function simulatedTable() {
+  return tableKind === "sample" || tableKind === "sample-edited";
+}
 function setTableKind(kind) {
   tableKind = kind;
   $("table-label").textContent = {
     sample: ui("模拟数据"),
+    "sample-edited": t("模拟数据 · 已改设置", "Sample · Settings changed"),
     file: t("本地导入", "Imported"),
     edited: t("手动输入", "Edited"),
   }[kind];
-  const csv = $("csv").value.replace(/\n+$/, "");
-  const count = Math.max(0, csv.split("\n").length - 1);
-  $("csv-count").textContent = t(count + " 行数据", count + " data rows");
-}
-function sourceRow(number) {
-  const editor = $("csv");
-  const lines = editor.value.split("\n");
-  const start = number > 1 ? lines.slice(0, number - 1).join("\n").length + 1 : 0;
-  editor.focus();
-  editor.setSelectionRange(start, start + (lines[number - 1] || "").length);
-  const lineHeight = parseFloat(getComputedStyle(editor).lineHeight);
-  editor.scrollTop = Math.max(0, (number - 1) * lineHeight - editor.clientHeight / 3);
+  const count = inputLines($("csv").value).length - 1;
+  $("csv-count").textContent = count > 1000
+    ? t("超过 1,000 行", "Over 1,000 rows")
+    : t(count + " 行数据", count + (count === 1 ? " data row" : " data rows"));
 }
 function renderChart() {
   if (!comparison || tab !== "compare") return;
@@ -771,7 +805,7 @@ function renderChart() {
     unit: summary.unit,
     stats,
     actionLabel: ui("定位原始行"),
-    onSelect: (row) => sourceRow(row.index + 2),
+    onSelect: (row) => tableHelp.locate(row.index + 2),
   }, caseState);
   $("analysis-results").replaceChildren(
     summaries(summary.rounds),
@@ -785,26 +819,16 @@ function renderChart() {
     ),
   );
 }
-function invalidate() {
+function invalidate(pending = false) {
+  if (!pending) drafts.changed("compare");
   analysisVersion++;
   importVersion++;
   comparison = caseState = null;
   $("compute").disabled = false;
   tableIssue = $("table-error").textContent = "";
-  $("table-locate").hidden = true;
-  $("csv").removeAttribute("aria-invalid");
   $("case-panel").hidden = true;
   $("case-panel").replaceChildren();
-  $("plot").replaceChildren(
-    text(
-      "p",
-      t(
-        "点击“计算配对差值”更新图表和报告。",
-        "Compute the paired differences to update the chart and report.",
-      ),
-      "hint",
-    ),
-  );
+  tableHelp.show({ pending });
   $("which").replaceChildren();
   $("which").hidden = true;
   $("analysis-results").replaceChildren();
@@ -815,7 +839,7 @@ function invalidate() {
   }
 }
 async function compute(startColumn = 0) {
-  invalidate();
+  invalidate(true);
   const v = analysisVersion;
   $("compute").disabled = true;
   try {
@@ -850,12 +874,7 @@ async function compute(startColumn = 0) {
     analysisEdited = true;
     tableIssue = typeof e.cause === "string" ? e.cause : e.message;
     $("table-error").textContent = e.message;
-    const line = /(?:第\s*|row )(\d+)(?:\s*行|\b)/i.exec(e.message)?.[1];
-    if (line) {
-      $("csv").setAttribute("aria-invalid", "true");
-      $("table-locate").hidden = false;
-      $("table-locate").onclick = () => sourceRow(Number(line));
-    }
+    tableHelp.show({ issue: tableIssue });
   } finally {
     if (v === analysisVersion) $("compute").disabled = false;
   }
@@ -878,7 +897,11 @@ $("csv").onkeydown = (e) => {
   }
 };
 function replaceTable(action) {
-  if (tableKind === "sample") return action();
+  const replace = () => {
+    tableHelp.resetUndo();
+    return action();
+  };
+  if (tableKind === "sample") return replace();
   confirmAction(
     t("替换当前数据？", "Replace the current data?"),
     t(
@@ -886,7 +909,7 @@ function replaceTable(action) {
       "This replaces the table and settings. The snapshot in the paper studio stays intact.",
     ),
     t("替换数据", "Replace data"),
-    action,
+    replace,
   );
 }
 $("sample-table").onclick = () =>
@@ -896,6 +919,7 @@ $("sample-table").onclick = () =>
     $("unit").value = "ms";
     $("direction").value = "minimize";
     setTableKind("sample");
+    drafts.changed("compare");
     compute();
   });
 $("csv-template").onclick = () =>
@@ -951,7 +975,7 @@ entry.ondrop = (e) => {
 };
 for (const id of ["csv", "metric", "unit", "direction"]) {
   $(id).oninput = () => {
-    setTableKind("edited");
+    setTableKind(id !== "csv" && simulatedTable() ? "sample-edited" : "edited");
     analysisEdited = true;
     invalidate();
   };
@@ -1238,6 +1262,7 @@ function renderAccess() {
 function updateInfo(current) {
   info = current;
   workbench.update(current);
+  drafts.update(current.launch);
   renderAccess();
   paper.setAccess(current.launch, current.subscription);
   $("history-archive").disabled = !current.launch;
@@ -1311,15 +1336,15 @@ const paper = bindPaper({
   svg,
   readFile,
   hasComparison: () => !!comparison,
+  onChange: () => drafts.changed("paper"),
 });
-$("open-paper").onclick = () => selectTab("paper");
 $("to-paper").onclick = () => {
   if (!comparison) return;
   const table = tableValues();
   paper.open({
     source: "table",
     table,
-    ...(tableKind === "sample"
+    ...(simulatedTable()
       ? {
         goal: t(
           "模拟数据中的" + table.metric + "配对比较",
@@ -1378,7 +1403,57 @@ $("report-math").onclick = () => {
       evidence.slice(0, 4400) + "\n" + report.markdown.slice(0, 11000),
   );
 };
+const drafts = bindDrafts({
+  $, api, button, text, icon, toast, confirmAction, paper,
+  active: () => tab,
+  closeNav: () => workbench.closeNav(true),
+  capture(kind) {
+    if (kind === "paper") return paper.capture();
+    if (kind === "compare") {
+      return { ...tableValues(), metric: $("metric").value, unit: $("unit").value, kind: tableKind };
+    }
+    if (kind !== "design") return null;
+    return {
+      goal: $("study-goal").value, hypothesis: $("hypothesis").value,
+      rounds: $("rounds").value, budget: $("budget").value,
+      sources, inputs, table: registeredTable ?? undefined,
+    };
+  },
+  restore(kind, data, done) {
+    if (kind === "paper") return paper.restore(data, done);
+    if (kind === "design") {
+      resetWith(() => {
+        $("study-goal").value = data.goal;
+        for (const key of ["hypothesis", "rounds", "budget"]) $(key).value = data[key];
+        sources = data.sources;
+        inputs = data.inputs;
+        registeredTable = data.table;
+        renderSources();
+        selectTab("design");
+        done();
+      });
+    } else {
+      replaceTable(() => {
+        for (const key of ["csv", "metric", "unit", "direction"]) $(key).value = data[key];
+        setTableKind(data.kind);
+        analysisEdited = !data.metric.trim() || !data.unit.trim() || !data.csv.trim();
+        invalidate();
+        selectTab("compare");
+        done();
+      });
+    }
+  },
+});
+globalThis.addEventListener("beforeunload", (e) => {
+  if ($("quick-goal").value || (hasDesign() && !drafts.hasCopy("design")) ||
+    (tableKind !== "sample" && !drafts.hasCopy("compare"))) {
+    e.preventDefault();
+    e.returnValue = true;
+  }
+});
 const workbench = bindWorkbench({
+  saveDraft: drafts.saveCurrent,
+  previewPaper: (input) => paper.open(input),
   api,
   go: selectTab,
   icon,
@@ -1411,6 +1486,7 @@ const workbench = bindWorkbench({
   loadTable(data, startColumn = 0) {
     if (!data) return;
     const apply = () => {
+      tableHelp.resetUndo();
       for (const key of ["csv", "metric", "unit", "direction"]) {
         $(key).value = data[key];
       }
@@ -1476,6 +1552,11 @@ onLanguageChange(() => {
   setTableKind(tableKind);
   if (tableIssue) $("table-error").textContent = problemMessage(tableIssue);
   renderChart();
+  designNext();
+  if (previewIssue) {
+    $("preview-error").textContent = problemMessage(previewIssue);
+    $("route-count").textContent = t("补全输入后生成执行路线。", "Complete the form to preview the plan.");
+  }
   if (lastRoute) drawPlan(lastRoute.batch, lastRoute.plan);
   renderSources(false);
   renderLaunch();

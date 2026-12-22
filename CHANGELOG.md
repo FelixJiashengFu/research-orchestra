@@ -2,6 +2,25 @@
 
 [中文使用指南](README.md) · [English guide](README.en.md)
 
+## 0.5.0 · 2026-12-21
+
+### 新手练习、本机草稿与逐条核稿
+
+- 用六组模拟质控读数练习找反例，生成带有样本记录的短稿，并在本机核对。
+- 研究设计、表格和论文可分别手动保存、查找、重开和删除。保留未完成输入，打开时重新生成预览，不恢复模型授权。
+- 导入或粘贴表格后可预览原值、定位错误单元格、补充或更正表头并撤销。调整示例的单位或方向时保留模拟数据提示。
+- 在编辑器旁查看核稿意见，按 F8 或 Shift F8 定位长文中的问题，预览改动或导出检查后的稿件。
+- Mac 文件菜单增加 ⌥⌘S 存草稿、⇧⌘O 查找草稿。导入 ZIP 的草稿保留原清单摘要，并明确标为历史记录。
+
+### Guided exercise, local drafts and finding navigation
+
+- Practice with six paired samples and check the exception in a short manuscript.
+- Save independent local input copies and reopen them with fresh checks. No model permissions are restored.
+- Preview spreadsheet cells, locate errors and undo a header change. Keep sample labels when measurement settings change.
+- Navigate findings with F8 and Shift F8. Use ⌥⌘S and ⇧⌘O on Mac to save and find local drafts.
+
+[macOS downloads and checksums](https://github.com/FelixJiashengFu/research-orchestra/releases/tag/v0.5.0)
+
 ## 0.4.0 · 2026-12-20
 
 ### 双语工作台与研究包续写

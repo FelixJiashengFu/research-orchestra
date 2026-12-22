@@ -29,8 +29,21 @@ export const english = {
   "连接本机中": "Connecting…",
   "切换配色": "Change theme",
   "研究与写作": "Research & writing",
-  "从一个研究问题出发，设计实验、复算数据、核对稿件。":
-    "Plan your study, check the data and trace each result back to its source.",
+  "从一个问题开始，或用模拟数据练习核稿。预览无需登录。":
+    "Start with a question or check a sample paper. No sign-in needed to preview.",
+  "跟着示例做一遍": "Try a walkthrough",
+  "本机草稿": "Local drafts",
+  "全部草稿": "All drafts",
+  "在研究设计、数据分析或论文工作室里选择「存为草稿」。每次单独保存，关闭应用后仍可打开。":
+    "Choose Save draft in Study design, Data analysis or Paper studio. Each copy is available after you quit.",
+  "查找草稿": "Find a draft",
+  "按名称或类型查找": "Search by name or type",
+  "存为本机草稿": "Save a local draft",
+  "存为草稿": "Save draft",
+  "草稿名称": "Draft name",
+  "以明文保存在这台设备上。每次新建一份，最多保留 30 份。后续修改需要再次保存。":
+    "Stored in plain text on this device. Keep up to 30 separate copies. Save again after making further changes.",
+  "保存副本": "Save copy",
   "设计研究": "Design a study",
   "打开论文工作室": "Open paper studio",
   "查看手绘纸鹤与工作台指南": "View the crane and workbench guide",

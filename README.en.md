@@ -11,16 +11,31 @@
 Design a study, compare paired data and check a manuscript in one local workspace.
 
 [![Offline and browser checks](https://github.com/FelixJiashengFu/research-orchestra/actions/workflows/integration.yml/badge.svg)](https://github.com/FelixJiashengFu/research-orchestra/actions/workflows/integration.yml)
-[![Plugin 0.4.0](https://img.shields.io/badge/plugin-0.4.0-0069da)](.codex-plugin/plugin.json)
+[![Plugin 0.5.0](https://img.shields.io/badge/plugin-0.5.0-0069da)](.codex-plugin/plugin.json)
 [![License](https://img.shields.io/badge/license-Apache--2.0%20%2B%20MIT-00837b)](NOTICE)
 
-**[Download for Apple Silicon](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.4.0/Research-Orchestra-0.4.0-macOS-arm64.dmg)** · [ZIP and checksums](https://github.com/FelixJiashengFu/research-orchestra/releases/tag/v0.4.0) · [Mac guide](docs/macOS.en.md)
+**[Download for Apple Silicon](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.5.0/Research-Orchestra-0.5.0-macOS-arm64.dmg)** · [ZIP and checksums](https://github.com/FelixJiashengFu/research-orchestra/releases/tag/v0.5.0) · [Mac guide](docs/macOS.en.md)
 
 [Start locally](#start-locally) · [Inspect a sample](#inspect-a-sample) · [Reopen a study](#reopen-a-study) · [Agent plugins](#agent-plugins) · [Release notes](CHANGELOG.md)
 
 <img src="docs/images/home-en.png" width="1080" alt="Research Orchestra in English, showing paired task times, study planning, analysis, mathematics and writing tools.">
 
 </div>
+
+## New in v0.5.0
+
+Choose **Try a walkthrough** on the overview. Mean error fell, but which sample got worse? Select it and check its original readings in a short sample draft. The exercise uses simulated data and requires no account or model.
+
+<p align="center">
+  <img width="46%" src="docs/images/walk-en.png" alt="Find the one pair with higher error">
+  <img width="49%" src="docs/images/drafts-en.png" alt="Search local copies of designs, tables and manuscripts">
+</p>
+
+- **Pause and resume.** Select **Save draft** in Study design, Data analysis or Paper studio. Open the latest copy from Overview or search **Local drafts** by name or type. Manuscript text is also available as a separate Markdown download.
+- **Fix a table.** Click a preview cell to select the original value. Check the proposed header before applying it. Undo is available for the last header change.
+- **Review a long draft.** Use F8 and Shift F8 to move through findings. Inspect a correction before applying it. Check the evidence before exporting.
+
+Each save creates a separate plain-text copy under `~/.research-orchestra/drafts/` by default. The limit is 30 copies and 8 MiB per copy. Save subsequent edits manually. Design drafts include full attachments. Papers from reviewed runs need the original run for rechecking. Copies never restore permission to start a model. Export a study ZIP for long-term use.
 
 **Switch languages in place.** Click **EN** at the bottom of the sidebar or in the mobile header. Select **中文** to switch back. The Mac menus and worker panel follow your choice. The language setting leaves existing questions, measurements, manuscripts and source records untouched.
 
@@ -71,7 +86,7 @@ Checks cover source and round markers, the original seven-column summary rows, s
 
 ## Reopen a study
 
-Choose **Open study ZIP** in Paper studio or Runs & drafts. The workbench verifies the nine-file archive, recomputes raw observations and checks them against the saved ledger. A separately retained manifest SHA-256 can identify the intended version. The editor accepts workbench archives from v0.3.0 and v0.4.0 up to 8 MiB.
+Choose **Open study ZIP** in Paper studio or Runs & drafts. The workbench verifies the nine-file archive, recomputes raw observations and checks them against the saved ledger. A separately retained manifest SHA-256 can identify the intended version. The editor accepts workbench archives from v0.3.0 through v0.5.0 up to 8 MiB.
 
 Imported evidence gets a fresh audit. It does not inherit local review approval. An invalid file leaves your open draft intact. A valid checksum confirms integrity only. Verify the authorship and evidence independently.
 

@@ -1,7 +1,14 @@
 // Optional. Install Playwright with Chromium separately, then run with Node 24:
 // NODE_PATH="$(npm root -g)" node tests/ui-smoke.mjs
 // Local node_modules also works without NODE_PATH. No provider login required.
-import { exerciseEvidence, exerciseHistory, exercisePanel } from "./workbench-scenarios.mjs";
+import {
+  exerciseEvidence,
+  exerciseHistory,
+  exercisePanel,
+} from "./workbench-scenarios.mjs";
+import { exerciseGuidance } from "./guidance.mjs";
+import { exerciseReviewGuide } from "./review-guide.mjs";
+import { exerciseTableHelp } from "./table-help.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
@@ -49,9 +56,13 @@ async function checkLayout(page, id) {
     await page.setViewportSize(size);
     const overflow = await page.evaluate(async () => {
       await document.fonts.ready;
-      const images = [...document.images].filter((image) => image.getClientRects().length);
+      const images = [...document.images].filter((image) =>
+        image.getClientRects().length
+      );
       await Promise.all(images.map((image) => image.decode()));
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve))
+      );
       return document.documentElement.scrollWidth - innerWidth;
     });
     if (overflow > 0) {
@@ -90,13 +101,15 @@ async function checkLayout(page, id) {
   }
 }
 
-async function checkWorkbench(page, url, dir, env) {
+async function checkWorkbench(page, url, dir, env, exercise) {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const rejected = new Set();
   const expectRejection = (op) => rejected.add("/studio/api/" + op);
   page.on("response", (r) => {
-    if (r.status() === 400 && rejected.delete(new URL(r.url()).pathname)) return;
+    if (r.status() === 400 && rejected.delete(new URL(r.url()).pathname)) {
+      return;
+    }
     if (!r.ok()) errors.push(`${r.status()} ${new URL(r.url()).pathname}`);
   });
   // Only allow the local read/preview endpoints exercised here. A regression
@@ -109,6 +122,10 @@ async function checkWorkbench(page, url, dir, env) {
     "paper-venues",
     "paper-bundle",
     "paper-reopen",
+    "draft-list",
+    "draft-save",
+    "draft-read",
+    "draft-delete",
   ]);
   await page.route("**/*", (route) => {
     const req = route.request();
@@ -127,6 +144,14 @@ async function checkWorkbench(page, url, dir, env) {
   });
   page.setDefaultTimeout(10_000);
   await page.goto(url.href);
+  if (exercise) {
+    await page.locator("#recipe-paper:enabled").waitFor();
+    await exercise(page, { checkLayout, expectRejection });
+    assert.deepEqual([...rejected], []);
+    assert.deepEqual(errors, []);
+    console.log("Passed " + exercise.name);
+    return;
+  }
   const click = (id) => page.locator("#" + id).click();
   const tab = (id) => page.locator(`nav button[data-tab="${id}"]`).click();
   await checkLayout(page, "home");
@@ -181,7 +206,9 @@ async function checkWorkbench(page, url, dir, env) {
   await checkLayout(page, "design");
   for (const key of ["lead", "reviewer"]) {
     assert.deepEqual(
-      await page.locator("#" + key + " option").evaluateAll((els) => els.map((e) => e.value)),
+      await page.locator("#" + key + " option").evaluateAll((els) =>
+        els.map((e) => e.value)
+      ),
       ["codex"],
     );
     assert.equal(await page.inputValue("#" + key), "codex");
@@ -275,17 +302,30 @@ async function main() {
     await once(server, "spawn");
     const url = await address(server);
     browser = await chromium.launch();
-    const context = await browser.newContext({
+    const options = {
       viewport: desktop,
       colorScheme: "light",
       reducedMotion: "reduce",
       serviceWorkers: "block",
-    });
-    if (checkAccessibility) {
-      await context.addInitScript({ path: require.resolve("axe-core/axe.min.js") });
+    };
+    for (
+      const exercise of [
+        exerciseTableHelp,
+        exerciseReviewGuide,
+        exerciseGuidance,
+        null,
+      ]
+    ) {
+      const context = await browser.newContext(options);
+      if (checkAccessibility) {
+        await context.addInitScript({
+          path: require.resolve("axe-core/axe.min.js"),
+        });
+      }
+      const page = await context.newPage();
+      await checkWorkbench(page, url, dir, env, exercise);
+      await context.close();
     }
-    const page = await context.newPage();
-    await checkWorkbench(page, url, dir, env);
     console.log(
       "Passed bilingual navigation, layout, evidence, audit, corrections, verified ZIP reopen, filtered exports, run history and worker controls.",
     );

@@ -11,12 +11,12 @@
 从研究设计、并行实验到论文核稿，使用同一份可复算的证据。
 
 [![Offline checks](https://github.com/FelixJiashengFu/research-orchestra/actions/workflows/integration.yml/badge.svg)](https://github.com/FelixJiashengFu/research-orchestra/actions/workflows/integration.yml)
-[![Plugin 0.4.0](https://img.shields.io/badge/plugin-0.4.0-0069da)](.codex-plugin/plugin.json)
+[![Plugin 0.5.0](https://img.shields.io/badge/plugin-0.5.0-0069da)](.codex-plugin/plugin.json)
 [![Deno 2](https://img.shields.io/badge/Deno-2-102c47)](deno.json)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-0069da)](bridge)
 [![License](https://img.shields.io/badge/license-Apache--2.0%20%2B%20MIT-00837b)](NOTICE)
 
-**[下载 macOS 独立版 · Apple Silicon](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.4.0/Research-Orchestra-0.4.0-macOS-arm64.dmg)** · [全部安装包与校验值](https://github.com/FelixJiashengFu/research-orchestra/releases/tag/v0.4.0) · [安装说明](docs/macOS.md)
+**[下载 macOS 独立版 · Apple Silicon](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.5.0/Research-Orchestra-0.5.0-macOS-arm64.dmg)** · [全部安装包与校验值](https://github.com/FelixJiashengFu/research-orchestra/releases/tag/v0.5.0) · [安装说明](docs/macOS.md)
 
 [快速体验](#快速体验) · [核对一个样本](#核对一个样本) · [打开研究包续写](#打开研究包续写) · [从表格到论文](#从表格到论文) · [写作与排版](docs/writing.md) · [智能体插件](#智能体插件) · [开发与验证](#开发与验证) · [纸鹤原图](docs/brand.md)
 
@@ -27,11 +27,26 @@
 
 </div>
 
-**v0.4.0　中英切换、逐例核对、研究包续写**
+## v0.5.0　从第一组样本到下一次续写
+
+点概览里的 **跟着示例做一遍**。加权拟合降低了平均误差，哪一组样本的误差却升高了？选中它，工作台就会把原始读数写进示例稿。全程使用模拟数据，无需登录，也不会启动模型。
+
+<p align="center">
+  <img width="46%" src="docs/images/walk.png" alt="比较六组质控样本的原始读数，找出误差升高的一组">
+  <img width="49%" src="docs/images/drafts.png" alt="搜索本机保存的研究设计、表格和稿件">
+</p>
+
+- **暂时写不完**　在研究设计、数据分析或论文工作室点「存为草稿」。下次启动时，概览可打开最近一份。侧栏「本机草稿」可按名称或类型查找，也能单独取回稿件的 Markdown。
+- **表格算不出来**　[点击预览单元格](docs/images/cell.png)回到原文。表头缺失或列名不标准时，先看建议，再决定是否修改。可撤销上次表头修改。
+- **长稿找不到错行**　按 F8 或 Shift F8 [逐条查看检查意见](docs/images/finding.png)。点「预览修正」对照差异。重要数据仍需人工复核。
+
+草稿按次手动保存，每次新增一份。默认以明文存放在 `~/.research-orchestra/drafts/`，可用 `DS_WORKERS_HOME` 改变工作区。最多 30 份，每份上限 8 MiB。设计草稿包含附件全文。来自运行记录的稿件需要原运行才能复核。草稿不保存模型授权，重新打开时会按当前输入重新检查。长期归档请另外[导出研究包](#打开研究包续写)。
+
+### 逐例核对与研究包续写
 
 - **换语言，接着写。** 在侧栏底部或手机顶栏选择 `EN` / `中文`。Mac 菜单和工人面板同步切换。已有正文、原始表格、研究问题和证据保持原文。
 - **核对一条记录。** 从稿件点开 `[R2]`，按编号查样本，或只看变差的记录。修正前会标出差异，确认后只改对应行，还能撤销。
-- **从 ZIP 继续。** 工作台可直接打开 v0.3.0 和 v0.4.0 的研究包。先校验清单、复算原始观测，再恢复主题、模板和可编辑稿件。
+- **从 ZIP 继续。** 工作台可直接打开 v0.3.0 至 v0.5.0 的研究包。先校验清单、复算原始观测，再恢复主题、模板和可编辑稿件。
 
 [查看英文界面](docs/images/home-en.png) · [逐例核对](docs/images/case-details.png) · [核稿差异](docs/images/repair.png) · [任务详情](docs/images/stage.png) · [版本记录](CHANGELOG.md)
 
@@ -184,7 +199,7 @@ deno task test:worker
 deno task test:studio
 ```
 
-[浏览器测试](tests/ui-smoke.mjs)另需 Playwright 和 Chromium。若 Playwright 已全局安装，在 macOS 或 Linux 可运行 `NODE_PATH="$(npm root -g)" deno task test:ui`。测试在临时工作区检查手机与桌面布局、快捷键、两种语言、模板切换、逐例纠错、损坏包拒绝、研究包回读和跨窗口工人面板。额外安装 axe-core 并设置 `RO_A11Y=1` 即可复现 CI 的自动无障碍检查。测试不会调用模型。
+[浏览器测试](tests/ui-smoke.mjs)另需 Playwright 和 Chromium。若 Playwright 已全局安装，在 macOS 或 Linux 可运行 `NODE_PATH="$(npm root -g)" deno task test:ui`。测试在临时工作区检查新手练习、草稿恢复、表头修正、长稿定位、手机与桌面布局、快捷键、两种语言、模板切换、逐例纠错、损坏包拒绝、研究包回读和跨窗口工人面板。额外安装 axe-core 并设置 `RO_A11Y=1` 即可复现 CI 的自动无障碍检查。测试不会调用模型。
 
 [集成测试](tests/paper_test.ts)用本机测试工人执行两轮 Git 实验，验证重试后旧稿失效，并实际运行 Studio 输入预检。[插件测试](bridge/test_hosts.py)启动两套宿主清单中的服务，在调度端创建研究包并保存项目，在 Studio 端校验并读回。
 

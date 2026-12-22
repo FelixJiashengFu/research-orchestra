@@ -1,6 +1,6 @@
-# Research Orchestra 0.4.0 · macOS
+# Research Orchestra 0.5.0 · macOS
 
-[下载 DMG](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.4.0/Research-Orchestra-0.4.0-macOS-arm64.dmg) · [备用 ZIP](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.4.0/Research-Orchestra-0.4.0-macOS-arm64.zip) · [SHA-256 清单](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.4.0/SHA256SUMS.txt)
+[下载 DMG](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.5.0/Research-Orchestra-0.5.0-macOS-arm64.dmg) · [备用 ZIP](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.5.0/Research-Orchestra-0.5.0-macOS-arm64.zip) · [SHA-256 清单](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.5.0/SHA256SUMS.txt)
 
 支持 Apple Silicon 和 macOS 13.5 或更高版本。首次打开前，请核对来源与校验值。应用采用本地临时签名，未使用 Apple Developer ID，也未公证。macOS 可能拦截从网络下载的副本。请勿关闭系统安全保护。
 
@@ -13,6 +13,14 @@
 3. 看侧栏底部的「ChatGPT 订阅」。已登录时直接使用。如果需要登录，选择菜单「Research Orchestra → 使用 ChatGPT 登录…」，确认后在浏览器完成官方登录。该步骤可能替换本机 Codex 现有的登录方式。不要把凭据发给他人。
 4. 用「论文工作室 → 载入示例 → Codex 写作」试用模型。确认后，当前正文、主题、模板要求、来源标题和数据汇总将发送给 OpenAI。写作建议与原稿分开显示，可另存或检查后采用。原稿内自行粘贴的数据也会随正文发送。
 
+## 保存到本机，稍后继续
+
+在概览选择「跟着示例做一遍」可离线练习。点击误差升高的样本 QC-05，核对两个读数，再生成示例稿。工作台只在你点「打开示例稿」后切到编辑器。替换有改动的稿件前会请你确认。
+
+在研究设计、数据分析或论文工作室，选择「文件 → 存为本机草稿…」。确认名称和保存范围后，工作台在本机新建一个明文副本。后续改动需要再次保存。下次打开时点概览的最近草稿，或按 ⇧⌘O 搜索。可从列表直接下载稿件 Markdown。删除只影响选中的副本，无法撤销。
+
+默认目录为 `~/.research-orchestra/drafts/`，最多 30 份，每份上限 8 MiB。设计稿包括所附文本文件。稿件可以包含导入的完整实验数据，来自本机运行的稿件需保留原运行记录。再次打开草稿时不会启动模型，也不会继承旧的核稿结论。如需核对原 ZIP，请重新选择原包。历史摘要只记录保存草稿时的来源信息。
+
 ## 中英文与快捷键
 
 在侧栏底部选择 **EN** 或 **中文**，也可从应用菜单切换。工作台、原生菜单和工人面板共享同一选择，重新启动后仍然生效。语言设置不会改写表格、引用、模型输出或已打开的稿件。系统文件选择器等控件采用 macOS 的系统语言。
@@ -21,11 +29,13 @@
 | --- | --- |
 | ⌘1–6 | 切换概览、研究设计、数据分析、数学研究、运行与稿件、论文工作室 |
 | ⌘7 / ⌘K | 打开工人面板 / 搜索命令 |
+| ⌥⌘S / ⇧⌘O | 存为本机草稿 / 打开本机草稿列表 |
+| F8 / ⇧F8 | 下一条 / 上一条检查意见。部分键盘需同时按 Fn |
 | ⌘O | 打开研究包，可填写原包清单 SHA-256 |
 | ⌘S / ⇧⌘S | 保存 Markdown / 导出已检查的研究包 |
 | ⌘Enter | 在表格中复算，在正文中重新核稿 |
 
-**从 0.3.0 升级。** 先在旧版导出需要保留的研究包，再退出旧版。打开新版后按 ⌘O，选择原 ZIP。验证后，工作台会恢复主题、正文、模板和逐例记录。导入件只保留证据，独立复核需要重新进行。保存到项目库时请确认原有 Studio 资料的版本。
+**从 0.3.0 或 0.4.0 升级。** 先在旧版导出需要保留的研究包，再退出旧版。打开新版后按 ⌘O，选择原 ZIP。验证后，工作台会恢复主题、正文、模板和逐例记录。导入件只保留证据，独立复核需要重新进行。保存到项目库时请确认原有 Studio 资料的版本。
 
 关掉主窗口后会话保持运行，点击程序坞图标可恢复。⌘Q 退出时会结束该进程启动的任务，请先保存稿件。
 
@@ -47,6 +57,6 @@ cd artifacts/dist
 shasum -a 256 -c SHA256SUMS.txt
 ```
 
-[构建脚本](../desktop/scripts/build_macos.py)核对运行时摘要和动态链接路径，按清单复制受 Git 跟踪的工程资源，编译原生外壳并创建 DMG、ZIP 和校验文件。测试模式使用临时目录，无需登录或模型调用。WebKit 在导出内存 ZIP 时可能打印 `sandbox_extension_issue_file failed` 诊断信息，测试会核对实际下载的文件签名和稿件条目，再把同一 ZIP 导回工作台。还会检查语言切换、原生菜单、逐例索引和工人面板。
+[构建脚本](../desktop/scripts/build_macos.py)核对运行时摘要和动态链接路径，按清单复制受 Git 跟踪的工程资源，编译原生外壳并创建 DMG、ZIP 和校验文件。测试模式使用临时目录，无需登录或模型调用。WebKit 在导出内存 ZIP 时可能打印 `sandbox_extension_issue_file failed` 诊断信息，测试会核对实际下载的文件签名和稿件条目，再把同一 ZIP 导回工作台。还会检查新手练习、草稿保存与恢复、语言切换、原生菜单、逐例索引和工人面板。
 
 内置运行时来自 [OpenAI Codex CLI 0.176.0](https://github.com/openai/codex/releases/tag/rust-v0.176.0)、[Deno 2.9.9](https://github.com/denoland/deno/releases/tag/v2.9.9)、[Node.js 24.24.0](https://nodejs.org/dist/v24.24.0/) 和 [Astral Python Build Standalone 3.12.16](https://github.com/astral-sh/python-build-standalone/releases/tag/20261026)。对应许可及声明收录在包内 `Contents/Resources/runtime/`。集成项目的许可见 [NOTICE](../NOTICE)。

@@ -9,6 +9,9 @@
   <link rel="stylesheet" href="/studio/studio.css">
   <link rel="stylesheet" href="/studio/workbench.css">
   <link rel="stylesheet" href="/studio/evidence.css">
+  <link rel="stylesheet" href="/studio/guidance.css">
+  <link rel="stylesheet" href="/studio/review-guide.css">
+  <link rel="stylesheet" href="/studio/table-help.css">
   <script type="module" src="/studio/app.js"></script>
 </head>
 <body>
@@ -71,6 +74,7 @@
  </nav>
  <div class="nav-tools">
   <div class="nav-label">工作台</div>
+  <button id="drafts-open" aria-haspopup="dialog"><svg><use href="#i-file"/></svg>本机草稿<span id="drafts-count" class="nav-count" hidden></span></button>
   <a href="/" target="_blank" rel="noopener noreferrer" class="worker-link"><svg><use href="#i-menu"/></svg>工人面板<svg><use href="#i-external"/></svg></a>
   <button id="about-open" aria-haspopup="dialog"><svg><use href="#i-info"/></svg>使用指南与关于</button>
  </div>
@@ -92,15 +96,19 @@
      <div class="welcome-copy">
        <p class="kicker">Research Orchestra</p>
        <h1 id="home-heading">研究与写作</h1>
-       <p class="intro">从一个研究问题出发，设计实验、复算数据、核对稿件。</p>
+       <p class="intro">从一个问题开始，或用模拟数据练习核稿。预览无需登录。</p>
        <div class="buttons">
          <button class="primary" data-go="design"><svg><use href="#i-route"/></svg>设计研究</button>
-         <button id="open-paper">打开论文工作室<svg><use href="#i-arrow"/></svg></button>
+         <button id="walk-start" aria-haspopup="dialog"><svg><use href="#i-play"/></svg>跟着示例做一遍</button>
        </div>
      </div>
      <button id="hero-art" aria-label="查看手绘纸鹤与工作台指南" aria-haspopup="dialog">
        <img src="/studio/glass-crane.png" width="1683" height="935" alt="蓝色玻璃折纸鹤与环绕它的三颗小球">
      </button>
+   </div>
+   <div id="resume-draft" hidden>
+     <button id="resume-latest"><svg aria-hidden="true"><use href="#i-time"/></svg><span><small id="resume-meta"></small><strong id="resume-title"></strong></span><svg aria-hidden="true"><use href="#i-chevron"/></svg></button>
+     <button class="quiet" id="resume-all" aria-haspopup="dialog">全部草稿</button>
    </div>
    <form id="quick-form" aria-label="快速开题">
      <label for="quick-goal"><svg><use href="#i-lab"/></svg>快速开题</label>
@@ -128,7 +136,7 @@
      <section class="destinations" aria-label="常用工具">
        <button data-go="compare"><span class="tile"><svg><use href="#i-chart"/></svg></span><span><strong>数据分析</strong><small>导入配对数据，逐个样本比较方案差异</small></span><svg><use href="#i-chevron"/></svg></button>
        <button data-go="math"><span class="tile"><svg><use href="#i-math"/></svg></span><span><strong>数学研究</strong><small>整理引理与证明，独立复核推导过程</small></span><svg><use href="#i-chevron"/></svg></button>
-       <button data-go="paper"><span class="tile"><svg><use href="#i-paper"/></svg></span><span><strong>论文工作室</strong><small>对照实验记录核稿，导出 LaTeX 与证据</small></span><svg><use href="#i-chevron"/></svg></button>
+       <button id="open-paper" data-go="paper"><span class="tile"><svg><use href="#i-paper"/></svg></span><span><strong>论文工作室</strong><small>对照实验记录核稿，导出 LaTeX 与证据</small></span><svg><use href="#i-chevron"/></svg></button>
      </section>
    </div>
    <div class="inventory">
@@ -190,6 +198,7 @@
     <div class="route-bottom">
       <p id="preview-error" role="alert" class="error"></p>
       <p class="hint" id="route-note">开题阶段只生成报告，不执行实验。</p>
+      <button id="design-next" class="wide" hidden></button>
       <button id="prepare" class="primary wide"><svg><use href="#i-plus"/></svg>创建本机研究</button>
       <button id="save-plan" class="quiet wide"><svg><use href="#i-down"/></svg>下载计划 JSON</button>
       <div id="workspace" hidden>
@@ -287,16 +296,22 @@
     <div class="sheet table-entry">
       <div class="line"><h2>原始观测</h2><span class="local" id="table-label">模拟数据</span></div>
       <label for="csv">粘贴 CSV 或从 Excel 复制数据</label>
-      <textarea id="csv" rows="9" spellcheck="false" aria-describedby="csv-hint table-error"></textarea>
-      <div class="line csv-status"><small id="csv-count"></small><button class="quiet" id="csv-template">下载 CSV 模板</button></div>
+      <textarea id="csv" rows="7" spellcheck="false" aria-describedby="csv-hint table-error"></textarea>
+      <div class="line csv-status"><small id="csv-count"></small><button class="quiet" id="table-undo" hidden></button><button class="quiet" id="csv-template">下载 CSV 模板</button></div>
+      <div id="table-fix" hidden></div>
       <p class="hint" id="csv-hint">首两列为 caseId 和 baseline。每个方案占一列，最多 1,000 对。支持拖入 CSV 或 TSV。</p>
+      <details id="table-guide">
+        <summary></summary>
+        <code>caseId,baseline,method-A<br>QC-01,0.52,0.41<br>QC-02,0.38,0.42</code>
+        <p class="hint"></p>
+      </details>
       <div class="form-grid">
-        <label>指标<input id="metric" value="任务耗时" maxlength="120"></label>
-        <label>单位<input id="unit" value="ms" maxlength="48"></label>
+        <label>指标<input id="metric" value="任务耗时" maxlength="120" required></label>
+        <label>单位<input id="unit" value="ms" maxlength="48" required></label>
       </div>
       <label>评价方向<select id="direction"><option value="minimize">越低越好</option><option value="maximize">越高越好</option></select></label>
       <p class="error" id="table-error" role="alert"></p>
-      <button class="quiet" id="table-locate" hidden>定位原始行</button>
+      <button class="quiet" id="table-locate" hidden></button>
       <button class="primary wide" id="compute" aria-keyshortcuts="Meta+Enter Control+Enter">计算配对差值</button>
     </div>
     <div class="sheet chart-sheet">
@@ -429,11 +444,31 @@
         <textarea id="paper-draft" spellcheck="false" autocomplete="off" maxlength="300000" aria-label="Markdown 正文" aria-describedby="paper-help"></textarea>
         <article id="paper-reader" aria-label="稿件阅读预览" tabindex="0" hidden></article>
         <div class="line editor-status"><small id="paper-position"></small><button class="quiet" id="paper-undo" hidden>撤销上次替换</button></div>
-        <p class="hint" id="paper-help">保留 [S1] 来源和 [R1] 轮次标记。检查覆盖原始汇总表及单独成行的改善值和样本记录，其他表述请人工核实。</p>
-        <div class="line paper-tools">
-          <span id="paper-state" role="status"></span>
-          <button id="paper-audit" class="primary" aria-keyshortcuts="Meta+Enter Control+Enter"><svg><use href="#i-check"/></svg>重新检查</button>
+        <div id="review-guide">
+          <div class="line">
+            <span id="paper-state" role="status"></span>
+            <div class="buttons">
+              <kbd id="review-shortcut" hidden></kbd>
+              <button id="paper-audit" class="primary" aria-keyshortcuts="Meta+Enter Control+Enter"><svg><use href="#i-check"/></svg>重新检查</button>
+              <button id="review-export" class="primary" hidden><span id="review-export-label"></span></button>
+            </div>
+          </div>
+          <div id="review-finding" hidden>
+            <div class="line">
+              <div class="buttons">
+                <button class="icon" id="review-previous" aria-keyshortcuts="Shift+F8"><svg aria-hidden="true"><use href="#i-chevron"/></svg></button>
+                <strong id="review-index"></strong>
+                <button class="icon" id="review-next" aria-keyshortcuts="F8">F8<svg aria-hidden="true"><use href="#i-chevron"/></svg></button>
+              </div>
+              <div class="buttons">
+                <button class="quiet" id="review-locate"></button>
+                <button id="review-fix" hidden></button>
+              </div>
+            </div>
+            <p id="review-message" role="status"></p>
+          </div>
         </div>
+        <p class="hint" id="paper-help">保留 [S1] 来源和 [R1] 轮次标记。检查覆盖原始汇总表及单独成行的改善值和样本记录，其他表述请人工核实。</p>
       </section>
       <section>
         <div class="line">
@@ -471,7 +506,7 @@
         <div class="line"><h2>证据索引</h2><small>点编号定位原文</small></div>
         <p id="paper-metric" class="hint"></p>
         <div id="paper-rounds"></div>
-        <h3 id="paper-source-heading">来源</h3>
+        <h3 id="paper-source-heading" tabindex="-1">来源</h3>
         <div id="paper-sources"></div>
       </section>
     </aside>
@@ -511,6 +546,31 @@
     </div>
   </div>
 </template>
+<dialog id="draft-library" aria-labelledby="drafts-heading">
+ <div class="line"><h2 id="drafts-heading">本机草稿</h2><button class="icon" data-close aria-label="关闭"><svg><use href="#i-close"/></svg></button></div>
+ <p class="hint">在研究设计、数据分析或论文工作室里选择「存为草稿」。每次单独保存，关闭应用后仍可打开。</p>
+ <div class="draft-search"><input type="search" autocomplete="off" id="draft-query" aria-label="查找草稿" placeholder="按名称或类型查找"><button id="draft-refresh">刷新</button></div>
+ <p class="hint" id="draft-status" role="status"></p>
+ <div id="draft-list"></div>
+</dialog>
+<dialog id="draft-save" aria-labelledby="save-heading">
+ <div class="line"><h2 id="save-heading">存为本机草稿</h2><button data-close class="icon" aria-label="关闭"><svg><use href="#i-close"/></svg></button></div>
+ <form id="save-form">
+   <label for="draft-name">草稿名称</label>
+   <input id="draft-name" maxlength="100" required autocomplete="off">
+   <p id="save-scope"></p>
+   <p class="hint">以明文保存在这台设备上。每次新建一份，最多保留 30 份。后续修改需要再次保存。</p>
+   <p class="error" id="save-error" role="alert"></p>
+   <div class="buttons"><button type="button" data-close>取消</button><button id="save-copy" type="submit" class="primary">保存副本</button></div>
+ </form>
+</dialog>
+<dialog id="walkthrough" aria-labelledby="walk-heading">
+ <div class="line"><span id="walk-step"></span><button data-close class="icon" aria-label="关闭"><svg><use href="#i-close"/></svg></button></div>
+ <h2 id="walk-heading" tabindex="-1"></h2>
+ <div id="walk-body"></div>
+ <p id="walk-note" class="hint" role="status"></p>
+ <div id="walk-actions" class="buttons"></div>
+</dialog>
 <dialog id="stage-dialog" aria-labelledby="stage-heading">
   <div class="line"><h2 id="stage-heading"></h2><button class="icon" data-close aria-label="关闭"><svg><use href="#i-close"/></svg></button></div>
   <p id="stage-meta" class="hint"></p>

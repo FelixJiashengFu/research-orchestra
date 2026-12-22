@@ -4,6 +4,7 @@ import { locale, onLanguageChange, t, ui } from "./i18n.js";
 import { dispatchAccess } from "./workflow.js";
 import { caseBrowser, caseLine } from "./cases.js";
 import { archivePicker, draftView } from "./reader.js";
+import { revealRange, reviewGuide } from "./review-guide.js";
 
 export const venues = {
   cvpr2025: "CVPR 2025",
@@ -74,7 +75,7 @@ function ledgerView(helpers, edit, repair) {
     if (from < 0) from = editor.value.indexOf(id);
     edit();
     if (from < 0) return toast(t("当前正文没有 " + id + " 标记。", "No " + id + " in this draft."));
-    editor.setSelectionRange(from, from + id.length);
+    revealRange(editor, from, from + id.length);
   }
   function insert(value, standalone = false) {
     if (editor.readOnly) return;
@@ -109,7 +110,7 @@ function ledgerView(helpers, edit, repair) {
     const lines = editor.value.split("\n");
     const start = number === 1 ? 0 : lines.slice(0, number - 1).join("\n").length + 1;
     edit();
-    editor.setSelectionRange(start, start + (lines[number - 1]?.length || 0));
+    revealRange(editor, start, start + (lines[number - 1]?.length || 0));
   }
   function marker(id) {
     const mark = button("[" + id + "]", () => find(id), "paper-mark");
@@ -197,7 +198,9 @@ function ledgerView(helpers, edit, repair) {
     block.append(marker(id), detail, add);
     return block;
   }
+  const guide = reviewGuide(helpers, { jump, repair, activate });
   return {
+    guide,
     activate,
     render(data) {
       snapshot = data;
@@ -222,16 +225,14 @@ function ledgerView(helpers, edit, repair) {
         : t("未发现问题", "No issues found");
       $("paper-issues").replaceChildren(
         ...(issues.length
-          ? issues.map((i) => {
+          ? issues.map((i, index) => {
             const row = text("div", "", "paper-issue");
             const name = i.severity === "error" ? t("错误", "Error") : t("建议", "Note");
             row.append(
               text("strong", name, i.severity === "error" ? "worse" : ""),
             );
             row.append(
-              i.line
-                ? button(t(i.message, i.messageEn ?? i.message), () => jump(i.line), "quiet")
-                : text("p", t(i.message, i.messageEn ?? i.message)),
+              button(t(i.message, i.messageEn ?? i.message), () => guide.select(index), "quiet"),
             );
             if (i.replacement) {
               row.append(button(t("对照并修正", "Compare & fix"), () => repair(i), "fix-claim"));
@@ -444,6 +445,7 @@ export function bindPaper(helpers) {
   const state = { modified: false };
   const draft = draftView(helpers, state);
   const ledger = ledgerView(helpers, draft.edit, draft.repair);
+  let historicalPin = false;
   let source, pending, originalPin, lastSnapshot, auth, expiryTimer, allowed = false;
   archivePicker($, open);
 
@@ -491,6 +493,7 @@ export function bindPaper(helpers) {
       t(" 字符", " chars");
     draft.position();
     $("paper-progress").textContent = pending?.label || "";
+    ledger.guide.render(state.preview, pending?.label);
   }
 
   async function run(label, action, cancellable = true) {
@@ -525,8 +528,6 @@ export function bindPaper(helpers) {
         "hint",
       ),
     );
-    $("paper-state").className = "hint";
-    $("paper-state").textContent = t("内容已更改，等待检查", "Edited · Check required");
   }
 
   function invalidate() {
@@ -573,6 +574,9 @@ export function bindPaper(helpers) {
   function renderLabels() {
     const snapshot = lastSnapshot;
     if (!snapshot) return;
+    $("paper-receipt").querySelector("summary").textContent = historicalPin
+      ? t("草稿记录的原包摘要 · 本次未校验原包", "Saved archive hash · Original ZIP not reverified")
+      : ui("原研究包已校验");
     $("paper-origin").textContent = {
       table: t("数据分析 · 导入快照", "Analysis snapshot"),
       demo: t("示例 · 模拟数据", "Simulated example"),
@@ -603,13 +607,6 @@ export function bindPaper(helpers) {
     draft.bind(snapshot, ledger.activate);
     if (!state.preview) return pendingText();
     $("paper-files-heading").textContent = ui("包内文件") + " · " + snapshot.files.length;
-    $("paper-state").className = snapshot.issues.length ? "worse" : "local";
-    $("paper-state").textContent = snapshot.issues.length
-      ? t(
-        "请核对 " + snapshot.issues.length + " 条检查意见",
-        snapshot.issues.length + " findings to review",
-      )
-      : t("当前版本已检查", "Current version checked");
     ledger.findings(snapshot.issues);
     ledger.plan(snapshot.review);
   }
@@ -649,7 +646,7 @@ export function bindPaper(helpers) {
     } else action();
   }
 
-  function open(input, file, archive) {
+  function open(input, file, archive, restored, savedPin) {
     replace(() => {
       selectTab("paper");
       $("paper-heading").focus();
@@ -680,22 +677,38 @@ export function bindPaper(helpers) {
           if (signal.aborted) return;
           // Freeze generated text in its initial language. A UI change must
           // never change a checked version or silently translate a manuscript.
-          input = { ...input, language: locale() };
+          input = { ...input, language: input.language ?? locale() };
           const request = {
             ...input,
             venue: input.venue ?? catalog.defaultVenue,
           };
+          // Incomplete copies are editable too. Validate the underlying evidence
+          // first, then restore any blank fields without marking them checked.
+          if (restored) {
+            if (!request.goal.trim()) delete request.goal;
+            if (!request.draft.trim()) delete request.draft;
+          }
           const snapshot = await api("paper", request, signal);
           if (signal.aborted) return;
           venue.replaceChildren(
             ...catalog.venues.map((v) => new Option(venueName(v), v)),
           );
           source = input;
-          originalPin = pin;
+          historicalPin = !!savedPin;
+          originalPin = pin || savedPin;
           $("paper-receipt").open = false;
           draft.reset();
           state.modified = false;
           show(snapshot, request);
+          helpers.onChange();
+          if (restored) {
+            if (input.goal !== title.value || input.draft !== editor.value) {
+              title.value = input.goal;
+              editor.value = input.draft;
+              invalidate();
+            }
+            restored();
+          }
         },
       );
     });
@@ -742,6 +755,7 @@ export function bindPaper(helpers) {
   $("paper-history").onclick = () => selectTab("history");
   $("paper-reset").onclick = () =>
     replace(() => {
+      helpers.onChange();
       originalPin = source = lastSnapshot = null;
       draft.reset();
       $("paper-original-sha").textContent = "";
@@ -755,6 +769,7 @@ export function bindPaper(helpers) {
   title.maxLength = 2000;
   for (const element of [title, editor, venue]) {
     element.addEventListener("input", () => {
+      helpers.onChange();
       state.modified = true;
       if (state.preview) invalidate();
       controls();
@@ -832,6 +847,22 @@ export function bindPaper(helpers) {
   reviewActions(helpers, state, run);
   return {
     open,
+    capture() {
+      if (!source || pending) return null;
+      return {
+        ...source, goal: title.value, draft: editor.value, venue: venue.value,
+        ...(originalPin ? { archiveSha256: originalPin } : {}),
+      };
+    },
+    markSaved() { state.modified = false; },
+    markUnsaved() { state.modified = !!source; },
+    downloadDraft: (content) => download("manuscript.md", content),
+    restore(input, done) {
+      if (pending) return toast(t("请等当前操作结束后再打开。", "Wait for the current task to finish."));
+      // Historical metadata must never enter the verification request.
+      const { archiveSha256, ...request } = input;
+      open(request, null, null, done, archiveSha256);
+    },
     setAccess(granted, subscription) {
       auth = subscription;
       allowed = granted;

@@ -1,6 +1,6 @@
 {
   "name": "research-orchestra",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "使用 ChatGPT 登录的 Codex 开展研究、撰写论文并独立复核，支持离线复算与证据导出。",
   "author": {
     "name": "Jiasheng Fu",

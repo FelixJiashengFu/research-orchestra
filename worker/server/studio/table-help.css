@@ -1,0 +1,23 @@
+#table-guide {margin-top:8px}
+#table-guide summary {font-size:13px;min-height:28px}
+#table-guide code, #table-preview code {
+  display:block;white-space:pre-wrap;overflow-wrap:anywhere;
+  background:var(--veil);padding:8px 12px;font:13px/1.65 ui-monospace,monospace;
+  border:1px solid var(--rule);border-radius:10px;margin:8px 0
+}
+#table-fix {margin-top:8px;padding:12px;background:var(--veil);border:1px solid var(--border);border-radius:12px}
+#table-fix p {font-size:14px}
+#table-fix code {display:inline;margin:0;padding:0;color:var(--strong);overflow-wrap:anywhere;white-space:normal}
+#table-fix button {margin-top:8px;font-size:13px}
+#metric[aria-invalid=true],#unit[aria-invalid=true] {border-color:var(--red)}
+#table-preview caption {font-size:14px;color:var(--dim);text-align:left;white-space:normal;padding-bottom:8px}
+#table-preview th,#table-preview td {padding:5px 2px}
+#table-preview tr>th:first-child {width:3ch;padding-inline:6px;text-align:right}
+#table-preview button {
+  max-width:23ch;display:inline-block;white-space:normal;overflow-wrap:anywhere;
+  min-height:32px;padding:5px 8px;text-align:right;font-size:13px;color:var(--ink);font-weight:450
+}
+#table-preview thead button {font-weight:650}
+#table-preview button:focus-visible {outline-offset:0}
+#table-preview .problem-row th:first-child {color:var(--red);font-weight:700}
+#table-preview button.problem-cell {border:1px solid currentColor;color:var(--red);font-weight:650}

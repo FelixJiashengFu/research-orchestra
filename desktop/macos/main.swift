@@ -384,10 +384,24 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
             }
             if (!await until(() => !byID('inspect').disabled && !byID('recipe-paper').disabled)) return 'home';
             if (!byID('sample-result').textContent.includes('3') || !byID('venue-count').textContent) return 'analysis';
+            byID('walk-start').click();
+            if (!await until(() => document.querySelector('[data-sample="QC-05"]'))) return 'sample exercise';
+            document.querySelector('[data-sample="QC-05"]').click();
+            byID('walk-actions').querySelector('.primary').click();
+            if (!await until(() => byID('walk-step').textContent.includes('3 / 3'))) return 'check sample';
+            byID('walkthrough').close();
             byID('recipe-paper').click();
             if (!await until(() => !byID('paper-bundle').disabled && !byID('paper-work').hidden)) return 'preview';
             if (!byID('paper-draft').value.includes('3000') || byID('paper-venue').options.length < 1) return 'draft';
             const draft = byID('paper-draft').value, digest = byID('paper-sha').textContent;
+            byID('save-paper').click();
+            byID('save-copy').click();
+            if (!await until(() => byID('drafts-count').textContent === '1')) return 'save local copy';
+            byID('paper-reset').click();
+            byID('drafts-open').click();
+            if (!await until(() => document.querySelector('.draft-open'))) return 'find local copy';
+            document.querySelector('.draft-open').click();
+            if (!await until(() => !byID('paper-work').hidden && !byID('paper-bundle').disabled)) return 'restore local copy';
             document.querySelector('[data-language]').click();
             if (!await until(() => window.orchestraLocale === 'en')) return 'native preference';
             if (byID('paper-heading').textContent !== 'Paper studio' || byID('paper-draft').value !== draft ||
@@ -469,7 +483,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
                     guard status as? String == "ready" else {
                         return self?.finishSmoke(false, "Worker panel · " + String(describing: status)) ?? ()
                     }
-                    self?.finishSmoke(true, "WebKit, bilingual menus and worker panel, observation index, ZIP export and verified reopen")
+                    self?.finishSmoke(true, "WebKit, guided exercise, local draft restore, bilingual menus and worker panel, observation index, ZIP export and verified reopen")
                 }
             }
             return
@@ -696,6 +710,13 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
         studio.evaluateJavaScript("if (!document.querySelector('dialog[open]')) document.querySelector(\"\(selector)\")?.click()")
     }
 
+    @objc private func draftAction(_ item: NSMenuItem) {
+        guard !failed else { return }
+        mainWindow.makeKeyAndOrderFront(nil)
+        let name = item.tag == 0 ? "orchestra-open-drafts" : "orchestra-save-draft"
+        studio.evaluateJavaScript("window.dispatchEvent(new Event('\(name)'))")
+    }
+
     @objc private func archiveAction(_ item: NSMenuItem) {
         guard !failed else { return }
         mainWindow.makeKeyAndOrderFront(nil)
@@ -744,6 +765,11 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate,
         item(app, localized("退出 ", "Quit ") + appName, #selector(NSApplication.terminate(_:)), "q")
 
         let file = menu(localized("文件", "File"))
+        item(file, localized("本机草稿…", "Local Drafts…"), #selector(draftAction(_:)), "o",
+             modifiers: [.command, .shift], target: self)
+        item(file, localized("存为本机草稿…", "Save Local Draft…"), #selector(draftAction(_:)), "s",
+             modifiers: [.command, .option], target: self, tag: 1)
+        file.addItem(.separator())
         item(file, localized("打开研究包…", "Open Study Archive…"), #selector(archiveAction(_:)), "o", target: self)
         item(file, localized("导出研究包…", "Export Study Archive…"), #selector(archiveAction(_:)), "s",
              modifiers: [.command, .shift], target: self, tag: 1)

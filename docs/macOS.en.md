@@ -1,12 +1,12 @@
-# Research Orchestra 0.4.0 for macOS
+# Research Orchestra 0.5.0 for macOS
 
-[中文](macOS.md) · [English home](../README.en.md) · [Download DMG](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.4.0/Research-Orchestra-0.4.0-macOS-arm64.dmg) · [ZIP alternative](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.4.0/Research-Orchestra-0.4.0-macOS-arm64.zip) · [SHA-256](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.4.0/SHA256SUMS.txt)
+[中文](macOS.md) · [English home](../README.en.md) · [Download DMG](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.5.0/Research-Orchestra-0.5.0-macOS-arm64.dmg) · [ZIP alternative](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.5.0/Research-Orchestra-0.5.0-macOS-arm64.zip) · [SHA-256](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.5.0/SHA256SUMS.txt)
 
 Requires Apple Silicon and macOS 13.5 or later. The app is signed locally with an ad hoc signature. It has no Developer ID signature or Apple notarization. macOS may block downloaded copies. Verify the source and digest first and keep system protections enabled.
 
 ## Install or upgrade
 
-1. If you have a v0.3.0 draft open, export the study ZIP first. Quit the earlier version after saving your work.
+1. If you have a v0.3.0 or v0.4.0 draft open, export the study ZIP first. Quit the earlier version after saving your work.
 2. Open the DMG and drag Research Orchestra to Applications. For the ZIP, extract and move the entire app.
 3. Launch the workbench and choose **EN** in the sidebar. This preference applies to both windows and the native menus after restart. System dialogs follow macOS settings.
 4. Press **⌘O** to reopen an earlier study ZIP. Enter the original manifest SHA-256 if you kept it separately. The new copy has a fresh audit of the imported data.
@@ -17,6 +17,14 @@ The installer digest in `SHA256SUMS.txt` and the manifest hash of a study are di
 grep '\.dmg$' SHA256SUMS.txt | shasum -a 256 -c -
 ```
 
+## Pick up where you left off
+
+Select **Try a walkthrough** to practice finding an exception in a simulated dataset. Choose QC-05, check the two readings and open the sample draft. The workbench asks before replacing edited text.
+
+In Study design, Data analysis or Paper studio, choose **File → Save Local Draft…** and check what the copy will contain. Each save creates a separate plain-text copy. Save again after editing. Reopen the latest copy from Overview or use **Local Drafts** to search, download manuscript text or permanently delete a copy.
+
+The default folder is `~/.research-orchestra/drafts/`. Keep up to 30 copies of up to 8 MiB each. Design drafts include full attachments. Papers may include imported data. Retain the original run if your paper depends on one. Reopening checks the inputs again without starting a model. To reverify an original ZIP, reopen that file separately.
+
 ## Shortcuts
 
 | Keys | Action |
@@ -24,6 +32,8 @@ grep '\.dmg$' SHA256SUMS.txt | shasum -a 256 -c -
 | ⌘1–6 | Overview, Study design, Data analysis, Mathematics, Runs & drafts and Paper studio |
 | ⌘7 | Open the worker panel |
 | ⌘K | Find a page or command |
+| ⌥⌘S / ⇧⌘O | Save a local draft / open Local Drafts |
+| F8 / ⇧F8 | Next / previous finding. Some keyboards also require Fn. |
 | ⌘O | Open a study ZIP |
 | ⌘S / ⇧⌘S | Save Markdown / export a checked study archive |
 | ⌘Enter | Recompute data or check the draft in the active editor |

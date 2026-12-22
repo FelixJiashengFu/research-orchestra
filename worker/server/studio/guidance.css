@@ -1,0 +1,90 @@
+/* Integrate drafts and the guided QC exercise with the existing workbench. */
+#resume-draft {
+  margin-top: var(--gap);
+  padding: 5px 12px;
+  border-radius: 19px;
+  border: 1px solid var(--rim);
+  background: var(--card);
+  box-shadow: var(--edge), var(--shadow);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#resume-latest, .draft-open {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  justify-content: flex-start;
+  padding: 10px;
+  border-radius: 12px;
+  gap: 12px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+#resume-latest span, .draft-open span { min-width: 0; flex: 1 }
+#resume-latest strong, .draft-open strong {
+  color: var(--ink);
+  display: block;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+#resume-latest small, .draft-open small {
+  display: block;
+  font-size: 12px;
+  color: var(--dim);
+  font-weight: 500;
+  line-height: 1.6;
+}
+#resume-latest svg, .draft-open svg, .save-local svg { color: var(--brand) }
+#resume-all { border-radius: 12px; color: var(--brand) }
+#draft-save p, #walkthrough p, #draft-library>.hint {
+  margin: 12px 0;
+  line-height: 1.65;
+}
+#draft-save .error:empty { display: none }
+.draft-row, .draft-search { display: flex; align-items: center; gap: 8px }
+.draft-search { margin-top: 18px }
+.draft-search input { min-width: 0; flex: 1 }
+.draft-row { border-top: 1px solid var(--rule); padding-block: 4px }
+.draft-row .icon { color: var(--brand) }
+#draft-library .danger { color: var(--red) }
+#draft-library { width: min(94vw, 640px) }
+#walkthrough { width: min(94vw, 600px) }
+#walkthrough .line { margin-bottom: 12px }
+#walk-heading { font-size: clamp(20px, 3vw, 24px); line-height: 1.35; outline: none }
+#walk-step { color: var(--brand); font-weight: 650; font-size: 14px; white-space: pre }
+#walkthrough code { display: block; padding: 14px; background: var(--veil); border: 1px solid var(--rule);
+  white-space: pre-wrap; overflow-wrap: anywhere; color: var(--strong); border-radius: 12px }
+.walk-samples, .walk-facts { display: grid; gap: 10px; grid-template-columns: repeat(3,minmax(0,1fr)); margin: 20px 0 16px }
+.walk-samples button, .walk-facts div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--surface);
+  border-radius: 15px;
+  padding: 16px 5px;
+  text-align: center;
+  align-items: center;
+}
+.walk-samples button strong { color: var(--brand); font-size: 14px }
+.walk-samples button.tried { border-color: var(--teal); color: var(--teal) }
+.walk-samples span, .walk-facts small { font-size: 14px; color: var(--dim); font-weight: 500 }
+.walk-facts strong { font-size: 15px }
+.walk-facts div:last-child strong { color: var(--red) }
+@media (max-width: 540px) {
+  .walk-samples { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .walk-samples button { padding-block: 10px }
+  .walk-facts { grid-template-columns: minmax(0,1fr); gap: 5px }
+  .walk-facts div { flex-direction: row; justify-content: space-between; padding: 8px 12px }
+  #resume-draft { gap: 0; padding: 4px }
+  #resume-latest { gap: 6px }
+  #resume-latest svg:last-child, .draft-open svg { display: none }
+  #resume-all, .draft-row button { padding-inline: 7px }
+  .draft-row { gap: 2px }
+  .draft-open strong { white-space: normal; overflow-wrap: anywhere }
+}
+
+#design-next { margin: 10px 0 0; color: var(--brand) }
+#design-next:not([hidden]) ~ :is(#prepare,#save-plan) { display: none }

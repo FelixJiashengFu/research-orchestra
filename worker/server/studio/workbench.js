@@ -1,6 +1,7 @@
 // Local navigation only. Never put the session fragment or research inputs
 // into links, browser history, command search, or theme preferences.
 import { onLanguageChange, t, toggleLanguage, ui } from "./i18n.js";
+import { bindWalkthrough } from "./walkthrough.js";
 import { english } from "./strings.js";
 import { venueName, venues } from "./paper.js";
 const $ = (id) => document.getElementById(id);
@@ -74,7 +75,7 @@ function navigation(go) {
     el.onclick = () => go(el.dataset.go);
   }
 }
-function commands(go, text, icon) {
+function commands(go, text, icon, saveDraft) {
   const modal = $("command-palette"), input = $("command-input");
   const pageTitles = {
     home: "概览",
@@ -92,6 +93,9 @@ function commands(go, text, icon) {
       () => go(page.dataset.tab),
     ]);
     items.push(
+      ["本机草稿", "open drafts resume 恢复 续写", "file", () => $("drafts-open").click()],
+      ["存为草稿", "save draft 保存", "file", saveDraft],
+      ["跟着示例做一遍", "tutorial guide 教程 新手", "play", () => $("walk-start").click()],
       ["快速开题", "question", "lab", () => {
         go("home");
         $("quick-goal").focus();
@@ -326,6 +330,8 @@ export function bindWorkbench(
     quick,
     loadTable,
     openPaper,
+    previewPaper,
+    saveDraft,
     run,
     toast,
   },
@@ -340,7 +346,8 @@ export function bindWorkbench(
   compact.addEventListener("change", hint);
   hint();
   navigation(go);
-  commands(go, text, icon);
+  commands(go, text, icon, saveDraft);
+  bindWalkthrough({ $, api, button, text, icon, sample, previewPaper, loadTable });
   $("hero-art").onclick = $("about-open").onclick = () => {
     drawer(false, narrow.matches);
     $("about").showModal();
@@ -527,5 +534,5 @@ export function bindWorkbench(
         "Use the private workbench link to preview a template with simulated data.",
       );
   }
-  return { update, closeNav: () => drawer(false) };
+  return { update, closeNav: (focus) => drawer(false, focus && narrow.matches) };
 }

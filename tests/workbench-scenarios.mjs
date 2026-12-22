@@ -88,6 +88,19 @@ export async function exerciseEvidence(page, { zip, pin, expectRejection, checkL
   assert.match(await $("paper-origin").textContent(), /Imported archive/);
   await checkLayout(page, "paper-work");
 
+  // A saved ZIP reference is historical metadata, never a fresh ZIP verification.
+  await click("save-paper");
+  await $("draft-name").fill("Archived paper");
+  await click("save-copy");
+  await $("draft-save").waitFor({ state: "hidden" });
+  await click("paper-reset");
+  await click("drafts-open");
+  await page.locator(".draft-open").filter({ hasText: "Archived paper" }).click();
+  await checked();
+  assert.equal(await $("paper-original-sha").textContent(), pin);
+  assert.match(await $("paper-receipt").textContent(), /not reverified/);
+  assert.equal(await $("paper-draft").inputValue(), draft);
+
   // The template browser filters locally and never discards an edited draft.
   await tab("home");
   await click("browse-venues");
