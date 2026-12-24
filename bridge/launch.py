@@ -88,7 +88,7 @@ def main(argv: list[str] | None = None) -> int:
         print("No recorded paper audit.")
     print("Checksums confirm file integrity. Verify provenance and scientific claims independently.")
     command = [
-        sys.executable, "-B", str(STUDIO / "paper_writing_cli.py"), "--chatgpt-only",
+        sys.executable, "-X", "utf8", "-B", str(STUDIO / "paper_writing_cli.py"), "--chatgpt-only",
         "--raw_materials_dir", str(destination / "raw_materials"),
         "--latex_template_dir", str(template),
         "--output_dir", str(destination / "run"),

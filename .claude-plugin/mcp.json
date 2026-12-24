@@ -14,9 +14,13 @@
       }
     },
     "orchestra_papers": {
-      "command": "python3",
+      "command": "deno",
       "args": [
-        "-B",
+        "run",
+        "-A",
+        "--no-config",
+        "--quiet",
+        "${CLAUDE_PLUGIN_ROOT}/bridge/python.ts",
         "${CLAUDE_PLUGIN_ROOT}/bridge/studio_mcp.py"
       ],
       "env": {

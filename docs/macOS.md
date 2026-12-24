@@ -2,6 +2,8 @@
 
 [下载 DMG](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.6.0/Research-Orchestra-0.6.0-macOS-arm64.dmg) · [备用 ZIP](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.6.0/Research-Orchestra-0.6.0-macOS-arm64.zip) · [SHA-256 清单](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.6.0/SHA256SUMS.txt)
 
+> 本页说明已发布的 0.6.0 独立版。0.7.0 的统计推断、论文图和引用核实目前需从源码运行，见[首页](../README.md#快速体验)。
+
 支持 Apple Silicon 和 macOS 13.5 或更高版本。首次打开前，请核对来源与校验值。应用采用本地临时签名，未使用 Apple Developer ID，也未公证。macOS 可能拦截从网络下载的副本。请勿关闭系统安全保护。
 
 [English guide](macOS.en.md) · [返回首页](../README.md)

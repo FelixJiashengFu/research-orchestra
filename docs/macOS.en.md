@@ -2,6 +2,8 @@
 
 [中文](macOS.md) · [English home](../README.en.md) · [Download DMG](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.6.0/Research-Orchestra-0.6.0-macOS-arm64.dmg) · [ZIP alternative](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.6.0/Research-Orchestra-0.6.0-macOS-arm64.zip) · [SHA-256](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.6.0/SHA256SUMS.txt)
 
+> This page covers the published 0.6.0 app. Statistical inference, publication figures and reference checks in 0.7.0 currently require [running from source](../README.en.md#start-locally).
+
 Requires Apple Silicon and macOS 13.5 or later. The app is signed locally with an ad hoc signature. It has no Developer ID signature or Apple notarization. macOS may block downloaded copies. Verify the source and digest first and keep system protections enabled.
 
 ## Install or upgrade

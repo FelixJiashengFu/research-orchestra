@@ -1,7 +1,7 @@
 // A deliberately small, strict dialect: one paired case per row, a shared
 // baseline and 1..3 candidate columns. No locale guessing or formula evaluation.
 import { core } from "./core.ts";
-import { type Assessment, evidenceTable } from "./study-format.ts";
+import { type Assessment, evidenceTable, type Inference, inferenceText } from "./study-format.ts";
 import type { Row } from "./rpc.ts";
 
 function readTable(csv: string) {
@@ -140,15 +140,17 @@ export function analyzeTable(a: Row) {
     rounds,
   };
   const summary = core<Assessment>("research", evidence);
+  const inference = core<Inference>("infer", evidence);
   const methods = header.slice(2).map((name, i) =>
     "- [R" + (i + 1) + "] " + name.replace(/[<>]/g, "")
   ).join("\n");
   const en = a.language === "en";
   const markdown = (en ? "# Paired data analysis\n\n" : "# 配对数据分析\n\n") +
-    evidenceTable(summary) + "\n\n" + methods + "\n\n" +
+    [evidenceTable(summary), methods, inferenceText(inference, summary, en)]
+      .filter(Boolean).join("\n\n") + "\n\n" +
     (en
       ? "Matched on the original sample IDs. Positive gain favors the candidate. SD describes paired differences. These results summarize the input only and have not been independently reproduced."
       : "按原始编号配对。改善值为正表示优于基线，标准差来自配对差值。仅汇总导入的数据，未独立复现实验。") +
     "\n";
-  return { evidence, summary, markdown };
+  return { evidence, summary, inference, markdown };
 }

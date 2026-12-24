@@ -151,8 +151,12 @@ export function ensurePanel(opts: { port?: number; open?: boolean } = {}): Promi
   return starting;
 }
 
-export async function openStudio(open=false) {
-  const info=await ensurePanel({port:0,open:false});
+export async function openStudio(open=false, port=0) {
+  let info=await ensurePanel({port,open:false});
+  if (!server && port) {
+    starting=null;
+    info=await ensurePanel({port:0,open:false});
+  }
   if (!info || !server) throw new Error("Start a dedicated workbench with deno task studio.");
   const url=info.baseUrl+"studio"+enableStudio();
   return {url,opened:open?openBrowser(url):false};

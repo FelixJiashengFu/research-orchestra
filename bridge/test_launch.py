@@ -49,8 +49,8 @@ class LaunchTests(unittest.TestCase):
     def test_actual_studio_preflight_without_providers(self):
         pin = self.package()
         result = subprocess.run(
-            [sys.executable, "-I", "-B", launch.__file__, *self.args("--manifest", pin)],
-            text=True, capture_output=True, check=False,
+            [sys.executable, "-I", "-B", "-X", "utf8", launch.__file__, *self.args("--manifest", pin)],
+            text=True, encoding="utf-8", capture_output=True, check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Input checks passed.", result.stdout)

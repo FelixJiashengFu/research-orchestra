@@ -241,7 +241,7 @@ impl Cost {
 
 // Binomial CDF via adjacent mass ratios, normalizing at the mode so large n
 // cannot overflow n! or lose the center when P(X=0) underflows. 0 < p < 1.
-fn binomial_cdf(k: usize, n: usize, p: f64) -> f64 {
+pub(crate) fn binomial_cdf(k: usize, n: usize, p: f64) -> f64 {
     let mode = (((n + 1) as f64 * p).floor() as usize).min(n);
     let mut total = 1.0;
     let mut lower = if mode <= k { 1.0 } else { 0.0 };

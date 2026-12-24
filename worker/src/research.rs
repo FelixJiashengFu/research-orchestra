@@ -381,7 +381,7 @@ fn check_paper(paper: &str, study: &Study, protocol: &Protocol) -> Result<(), St
 
 // Neumaier compensation retains small residuals during cancellation. If the
 // sum itself overflows, normalize before summing to keep a finite mean.
-fn mean(values: &[f64]) -> f64 {
+pub(crate) fn mean(values: &[f64]) -> f64 {
     let sum = |scale: f64| {
         let mut total = 0.0_f64;
         let mut error = 0.0;
@@ -405,14 +405,24 @@ fn mean(values: &[f64]) -> f64 {
     }
 }
 
+/// Checked improvements in protocol order, shared by every numerical report.
+pub(crate) struct Paired {
+    pub method: String,
+    pub rows: Vec<(String, f64)>,
+    /// Largest raw measurement, which bounds the rounding error of a difference.
+    pub magnitude: f64,
+    base: Vec<f64>,
+    candidate: Vec<f64>,
+}
+
 // Avoid dependence on the order in which workers emit their measurements.
 // Positive improvement always favors the candidate, even for loss metrics.
-fn summarize(
+fn differences(
     protocol: &Protocol,
     round: &Round,
     baseline: &mut BTreeMap<String, f64>,
     number: usize,
-) -> Result<Value, String> {
+) -> Result<Paired, String> {
     text(&round.command, "reproduction command", 4096)?;
     text(&round.environment, "environment", 2048)?;
     text(&round.method, "round method", 2048)?;
@@ -429,10 +439,13 @@ fn summarize(
             "Round {number} requires one observation per registered case"
         ));
     }
-    let mut wins = 0;
-    let mut losses = 0;
-    let mut deltas = Vec::new();
-    let (mut base, mut candidate) = (Vec::new(), Vec::new());
+    let mut out = Paired {
+        method: round.method.clone(),
+        rows: Vec::new(),
+        magnitude: 0.0,
+        base: Vec::new(),
+        candidate: Vec::new(),
+    };
     for id in &protocol.cases {
         let row = rows
             .get(id)
@@ -440,21 +453,29 @@ fn summarize(
         if *baseline.entry(id.clone()).or_insert(row.baseline) != row.baseline {
             return Err(format!("Baseline changed for {id} in round {number}"));
         }
-        base.push(row.baseline);
-        candidate.push(row.candidate);
+        out.base.push(row.baseline);
+        out.candidate.push(row.candidate);
+        out.magnitude = out
+            .magnitude
+            .max(row.baseline.abs())
+            .max(row.candidate.abs());
         let delta = match protocol.direction {
             Direction::Maximize => row.candidate - row.baseline,
             Direction::Minimize => row.baseline - row.candidate,
         };
-        if delta > 0.0 {
-            wins += 1;
-        } else if delta < 0.0 {
-            losses += 1;
-        }
-        deltas.push(delta);
+        out.rows.push((id.clone(), delta));
     }
+    Ok(out)
+}
+
+fn summarize(paired: &Paired, number: usize) -> Result<Value, String> {
+    let rows = &paired.rows;
+    let mut deltas: Vec<f64> = rows.iter().map(|row| row.1).collect();
+    let wins = deltas.iter().filter(|v| **v > 0.0).count();
+    let losses = deltas.iter().filter(|v| **v < 0.0).count();
+    let (base, candidate) = (&paired.base, &paired.candidate);
     let n = rows.len() as f64;
-    let (base, candidate, improvement) = (mean(&base), mean(&candidate), mean(&deltas));
+    let (base, candidate, improvement) = (mean(base), mean(candidate), mean(&deltas));
     let sd = (n > 1.0).then(|| {
         let scale = deltas.iter().map(|x| x.abs()).fold(0.0, f64::max);
         if scale == 0.0 {
@@ -482,14 +503,14 @@ fn summarize(
     }
     deltas.sort_by(f64::total_cmp);
     Ok(
-        json!({"round":number,"method":round.method,"pairs":rows.len(),
+        json!({"round":number,"method":paired.method,"pairs":rows.len(),
               "baselineMean":base,"candidateMean":candidate,"improvement":improvement,
               "wins":wins,"losses":losses,"ties":rows.len()-wins-losses,
               "minImprovement":deltas.first(),"maxImprovement":deltas.last(),"pairedSD":sd}),
     )
 }
 
-pub fn assess(input: Value) -> Result<Value, String> {
+fn read(input: Value) -> Result<(Evidence, Vec<Paired>), String> {
     let mut e: Evidence =
         serde_json::from_value(input).map_err(|err| format!("Invalid evidence: {err}"))?;
     e.study.validate()?;
@@ -498,10 +519,34 @@ pub fn assess(input: Value) -> Result<Value, String> {
     }
     e.protocol.validate(&e.study)?;
     let mut baseline = BTreeMap::new();
-    let mut summaries = Vec::new();
-    for (i, r) in e.rounds.iter().enumerate() {
-        summaries.push(summarize(&e.protocol, r, &mut baseline, i + 1)?);
+    let paired = e
+        .rounds
+        .iter()
+        .enumerate()
+        .map(|(i, r)| differences(&e.protocol, r, &mut baseline, i + 1))
+        .collect::<Result<_, _>>()?;
+    Ok((e, paired))
+}
+
+pub(crate) fn paired(input: Value) -> Result<Vec<Paired>, String> {
+    let (e, paired) = read(input)?;
+    if paired.len() != e.study.rounds {
+        return Err("Statistical inference requires every experiment round".into());
     }
+    // Refuse any input that the descriptive summary would also reject.
+    for (i, round) in paired.iter().enumerate() {
+        summarize(round, i + 1)?;
+    }
+    Ok(paired)
+}
+
+pub fn assess(input: Value) -> Result<Value, String> {
+    let (e, paired) = read(input)?;
+    let summaries = paired
+        .iter()
+        .enumerate()
+        .map(|(i, round)| summarize(round, i + 1))
+        .collect::<Result<Vec<_>, _>>()?;
     let complete = e.rounds.len() == e.study.rounds;
     if let Some(paper) = &e.manuscript {
         if !complete {

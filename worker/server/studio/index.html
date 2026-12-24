@@ -15,6 +15,8 @@
   <link rel="stylesheet" href="/studio/recovery.css">
   <link rel="stylesheet" href="/studio/design-tools.css">
   <link rel="stylesheet" href="/studio/comparison.css">
+  <link rel="stylesheet" href="/studio/inference.css">
+  <link rel="stylesheet" href="/studio/citation-check.css">
   <link rel="stylesheet" href="/studio/writing-tools.css">
   <link rel="stylesheet" href="/studio/run-guide.css">
   <script type="module" src="/studio/app.js"></script>
@@ -189,6 +191,7 @@
       <div id="source-list"></div>
       <div class="line" id="design-sources">
         <small id="source-usage" class="hint"></small>
+        <button id="source-verify" class="quiet" aria-haspopup="dialog" hidden>核实引用</button>
         <button id="undo-source" class="quiet" hidden>撤销移除</button>
       </div>
       <button class="drop" id="attach">
@@ -340,6 +343,7 @@
       <div class="buttons exports">
        <button id="to-study" class="quiet" disabled>用于研究设计</button>
        <button id="to-math">数学复算</button>
+       <button id="export-figure"><svg><use href="#i-chart"/></svg>论文图</button>
        <button id="export-md"><svg><use href="#i-down"/></svg>报告</button>
        <button id="export-json"><svg><use href="#i-down"/></svg>证据 JSON</button>
        <button id="to-paper" class="primary" disabled>送到论文工作室<svg><use href="#i-arrow"/></svg></button>
@@ -546,7 +550,7 @@
             <p id="review-message" role="status"></p>
           </div>
         </div>
-        <p class="hint" id="paper-help">保留 [S1] 来源和 [R1] 轮次标记。检查覆盖原始汇总表及单独成行的改善值和样本记录，其他表述请人工核实。</p>
+        <p class="hint" id="paper-help">保留 [S1] 来源和 [R1] 轮次标记。检查覆盖汇总表、单独成行的改善值和样本记录，以及正文中的 t、p 和 95% 置信区间。其他表述请人工核实。</p>
       </section>
       <section>
         <div class="line">
@@ -584,7 +588,7 @@
         <div class="line"><h2>证据索引</h2><small>点编号定位原文</small></div>
         <p id="paper-metric" class="hint"></p>
         <div id="paper-rounds"></div>
-        <h3 id="paper-source-heading" tabindex="-1">来源</h3>
+        <div class="line"><h3 id="paper-source-heading" tabindex="-1">来源</h3><button id="paper-verify" class="quiet" aria-haspopup="dialog">核实引用</button></div>
         <div id="paper-sources"></div>
       </section>
     </aside>
@@ -716,6 +720,39 @@
    <small id="comparison-hint"></small>
    <button id="comparison-all"></button>
    <button id="comparison-filtered" class="primary" hidden></button>
+ </div>
+</dialog>
+<dialog id="citation-dialog" aria-labelledby="citation-title">
+ <div class="line">
+   <h2 id="citation-title">核实引用</h2>
+   <button class="icon" data-close aria-label="关闭"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+ </div>
+ <p class="hint">向 Crossref、DataCite 和 doi.org 查询 DOI 是否存在、题名是否一致、有无撤稿或更正。只发送下列 DOI，题名在本机比对，稿件和数据不会离开本机。</p>
+ <p id="citation-status" role="status"></p>
+ <div id="citation-rows"></div>
+ <p class="hint">查到记录只说明文献存在，不说明它支持你的论点。没有撤稿记录也不等于没有问题。请阅读原文。</p>
+ <div class="citation-exports">
+   <button id="citation-gbt">复制 GB/T 7714</button>
+   <button id="citation-bib"><svg aria-hidden="true"><use href="#i-down"/></svg>下载 .bib</button>
+   <button id="citation-start" class="primary"></button>
+ </div>
+</dialog>
+<dialog id="figure-dialog" aria-labelledby="figure-title" aria-describedby="figure-size">
+ <div class="line">
+   <h2 id="figure-title">导出论文图</h2>
+   <button class="icon" data-close aria-label="关闭"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+ </div>
+ <div class="figure-tools">
+   <label>版面宽度<select id="figure-width"><option value="85">单栏 85 mm</option><option value="178">双栏 178 mm</option></select></label>
+   <label>配色<select id="figure-tone"><option value="color">彩色</option><option value="gray">灰度印刷</option></select></label>
+ </div>
+ <div id="figure-preview"></div>
+ <p id="figure-caption"></p>
+ <button class="quiet" id="figure-copy">复制图注</button>
+ <div class="figure-exports">
+   <small id="figure-size"></small>
+   <button id="figure-svg"><svg aria-hidden="true"><use href="#i-down"/></svg>SVG 矢量图</button>
+   <button id="figure-png" class="primary"><svg aria-hidden="true"><use href="#i-down"/></svg>PNG 600 dpi</button>
  </div>
 </dialog>
 <dialog id="case-dialog" aria-labelledby="case-heading">

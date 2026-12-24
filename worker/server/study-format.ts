@@ -1,3 +1,5 @@
+import { statLine } from "./studio/stat-text.js";
+
 export interface Summary {
   round: number;
   method: string;
@@ -19,6 +21,61 @@ export interface Assessment {
   rounds: Summary[];
   complete: boolean;
   manuscriptChecked: boolean;
+}
+
+/** Two-sided paired t analysis with rank and sign tests as sensitivity checks. */
+export interface Inference {
+  version: 1;
+  test: "paired-t";
+  adjust: "holm";
+  alpha: number;
+  level: number;
+  comparisons: number;
+  rounds: {
+    round: number;
+    method: string;
+    pairs: number;
+    df: number | null;
+    t: number | null;
+    p: number | null;
+    holmP: number | null;
+    ciLow: number | null;
+    ciHigh: number | null;
+    dz: number | null;
+    wilcoxon: { pairs: number; statistic: number; p: number; exact: boolean } | null;
+    sign: { pairs: number; p: number } | null;
+    influence: {
+      caseId: string;
+      improvement: number;
+      p: number;
+      holmP: number;
+      ciLow: number;
+      ciHigh: number;
+      flips: number;
+    } | null;
+    verdict: "better" | "worse" | "uncertain" | "unavailable";
+    reason: "too-few-pairs" | "zero-variance" | null;
+  }[];
+}
+
+/** Checkable sentences for a new draft. Undefined tests are left out. */
+export function inferenceText(inference: Inference, summary: Assessment, en: boolean) {
+  const lines = inference.rounds.map((stats, i) =>
+    statLine(stats, {
+      improvement: summary.rounds[i].improvement,
+      unit: line(summary.unit),
+      en,
+      comparisons: inference.comparisons,
+    })
+  ).filter((text) => text !== null);
+  if (!lines.length) return "";
+  return [
+    en ? "## Statistical inference" : "## 统计推断",
+    ...lines,
+    en
+      ? "Two-sided paired t tests with 95% confidence intervals. Holm adjustment applies when several methods share the baseline."
+      : "采用双侧配对 t 检验，置信水平 95%。多个方案共用基线时使用 Holm 校正。",
+  ].join("\n\n");
 }
 
 // Keep user data in plain text. The browser renders these strings via

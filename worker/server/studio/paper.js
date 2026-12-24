@@ -3,6 +3,9 @@
 import { locale, onLanguageChange, t, ui } from "./i18n.js";
 import { dispatchAccess } from "./workflow.js";
 import { caseBrowser, caseLine } from "./cases.js";
+import { doisIn } from "./doi.js";
+import { explain, interval, verdictChip } from "./inference.js";
+import { pText, statLine } from "./stat-text.js";
 import { archivePicker, draftView } from "./reader.js";
 import { revealRange, reviewGuide } from "./review-guide.js";
 import { writingTools } from "./writing-tools.js";
@@ -123,6 +126,32 @@ function ledgerView(helpers, edit, repair) {
     if (id.startsWith("S")) mark.id = "source-" + id;
     return mark;
   }
+  function reliability(row, unit) {
+    // Snapshots recovered from an earlier version have no inference.
+    const inference = snapshot.inference;
+    const test = inference?.rounds[row.round - 1];
+    if (!test) return { nodes: [] };
+    const several = inference.comparisons > 1;
+    const line = text("div", "", "round-inference");
+    line.append(verdictChip(helpers, test.verdict));
+    if (test.p !== null) {
+      line.append(
+        text("small", "95% CI " + interval(test, unit)),
+        text(
+          "small",
+          (several ? t("Holm 校正 p ", "Holm p ") : "p ") + pText(several ? test.holmP : test.p),
+        ),
+      );
+    }
+    line.title = explain(test, { unit, comparisons: inference.comparisons });
+    const sentence = statLine(test, {
+      improvement: row.improvement,
+      unit,
+      en: locale() === "en",
+      comparisons: inference.comparisons,
+    });
+    return { nodes: [line], sentence };
+  }
   function roundView(row, unit) {
     const id = "R" + row.round;
     const block = text("div", "", "paper-round");
@@ -183,7 +212,18 @@ function ledgerView(helpers, edit, repair) {
     inspect.setAttribute("aria-label", inspect.textContent + " " + id);
     inspect.prepend(helpers.icon("data"));
     tally.append(inspect, add);
-    block.append(head, stat, distribution, detail, tally);
+    const { nodes, sentence } = reliability(row, unit);
+    if (sentence) {
+      const cite = button(
+        t("插入统计句", "Insert statistics"),
+        () => insert(sentence, true),
+        "quiet",
+      );
+      cite.title = sentence;
+      cite.setAttribute("aria-label", cite.textContent + " " + id);
+      tally.append(cite);
+    }
+    block.append(head, stat, ...nodes, distribution, detail, tally);
     return block;
   }
   function sourceView(source, index) {
@@ -194,11 +234,21 @@ function ledgerView(helpers, edit, repair) {
       text("strong", source.title || ui(kindNames[source.kind] || source.kind)),
       text("small", source.ref),
     );
+    const badge = helpers.citationCheck.badge(source);
+    if (badge) detail.append(badge);
     const add = button(t("引用", "Cite"), () => insert("[" + id + "]"), "quiet");
     add.setAttribute("aria-label", t("插入引用 ", "Cite ") + id);
     block.append(marker(id), detail, add);
     return block;
   }
+  // Include works cited only in the text, where invented DOIs usually hide.
+  $("paper-verify").onclick = () => {
+    const listed = snapshot.sources.map((s, i) => ({ ...s, label: "S" + (i + 1) }));
+    const cited = doisIn(editor.value).map((ref) => ({ ref, label: t("正文", "Text") }));
+    helpers.citationCheck.open([...listed, ...cited], () => {
+      $("paper-sources").replaceChildren(...snapshot.sources.map(sourceView));
+    });
+  };
   const guide = reviewGuide(helpers, { jump, repair, activate });
   return {
     guide,
