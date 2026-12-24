@@ -6,19 +6,19 @@
 
 **简体中文**　·　[English](README.en.md)
 
-**让稿件里的每一个实验数字，都能查回对应的样本。**
+**让稿件里的每一个实验数字，都能查回样本，也经得起审稿人追问。**
 
 从研究设计、并行实验到论文核稿，使用同一份可复算的证据。
 
 [![Offline checks](https://github.com/FelixJiashengFu/research-orchestra/actions/workflows/integration.yml/badge.svg)](https://github.com/FelixJiashengFu/research-orchestra/actions/workflows/integration.yml)
-[![Plugin 0.6.0](https://img.shields.io/badge/plugin-0.6.0-0069da)](.codex-plugin/plugin.json)
+[![Plugin 0.7.0](https://img.shields.io/badge/plugin-0.7.0-0069da)](.codex-plugin/plugin.json)
 [![Deno 2](https://img.shields.io/badge/Deno-2-102c47)](deno.json)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-0069da)](bridge)
 [![License](https://img.shields.io/badge/license-Apache--2.0%20%2B%20MIT-00837b)](NOTICE)
 
-**[下载 macOS 独立版 · Apple Silicon](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.6.0/Research-Orchestra-0.6.0-macOS-arm64.dmg)** · [全部安装包与校验值](https://github.com/FelixJiashengFu/research-orchestra/releases/tag/v0.6.0) · [安装说明](docs/macOS.md)
+**[Windows 源码版双击启动](docs/windows.md)** · **[下载 macOS 独立版 v0.6.0 · Apple Silicon](https://github.com/FelixJiashengFu/research-orchestra/releases/download/v0.6.0/Research-Orchestra-0.6.0-macOS-arm64.dmg)** · [全部安装包与校验值](https://github.com/FelixJiashengFu/research-orchestra/releases/tag/v0.6.0) · [安装说明](docs/macOS.md)
 
-[快速体验](#快速体验) · [核对一个样本](#核对一个样本) · [打开研究包续写](#打开研究包续写) · [从表格到论文](#从表格到论文) · [写作与排版](docs/writing.md) · [智能体插件](#智能体插件) · [开发与验证](#开发与验证) · [纸鹤原图](docs/brand.md)
+[快速体验](#快速体验) · [统计方法](docs/statistics.md) · [核对一个样本](#核对一个样本) · [打开研究包续写](#打开研究包续写) · [从表格到论文](#从表格到论文) · [写作与排版](docs/writing.md) · [智能体插件](#智能体插件) · [开发与验证](#开发与验证) · [纸鹤原图](docs/brand.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png">
@@ -27,7 +27,27 @@
 
 </div>
 
-## v0.6.0　从一组异常读数查到原文
+## v0.7.0　经得起审稿人追问
+
+「平均误差降了 0.1 mg/L」之后，审稿人会接着问：置信区间多宽？比较了几个方案？去掉一个样本还成立吗？引用的文章还在不在？这一版在本机把这些问题先答一遍。
+
+概览切到 **质控误差 → 查看分析**。两种拟合单独检验都是 p < 0.05，看上去都有效。但它们共用一个基线，按 Holm 校正后都是 p = 0.0598，工作台给出的结论是「尚无定论」。
+
+<p align="center"><img width="760" src="docs/images/inference.webp" alt="两种拟合方法的 95% 置信区间、Holm 校正 p 值，以及去掉 QC-03 后结论改变的提示"></p>
+
+| 审稿人会问 | 工作台给出什么 |
+| --- | --- |
+| 差异可靠吗 | 数据分析 → 差异是否可靠。配对 t 检验的 95% 置信区间、p 值和效应量 dz。多个方案自动作 Holm 校正，精确 Wilcoxon 与符号检验用来对照。[方法与验证](docs/statistics.md) |
+| 是不是靠一个样本撑着 | 逐个去掉样本，重做整套分析。上例去掉 QC-03 后校正 p 变为 0.00359，结论会翻转，点一下就能定位到原始行。 |
+| 样本量够吗 | 填写你在意的最小改善，估算 80% 和 90% 把握各需多少对样本。 |
+| 正文数字抄对了吗 | 论文工作室会重算正文里的 `t(5) = 3.006，p = 0.0299，95% CI …`。[写错时指出行号和正确值](docs/images/stats-check.webp)，结论尚无定论却写「显著」时也会提醒。 |
+| 图能直接投稿吗 | 数据分析 → [论文图](docs/images/figure.webp)。单栏 85 mm 或双栏 178 mm，导出 SVG 或 600 dpi PNG，附图注。研究包的 LaTeX 稿自带同一张矢量图。 |
+| 引用是真的吗 | 研究设计或论文工作室 → [核实引用](docs/images/citations.webp)。向 Crossref、DataCite 和 doi.org 查 DOI 是否存在、题名是否一致、有无撤稿。可导出 `.bib` 或复制 GB/T 7714 格式。 |
+
+统计和核稿都在本机完成。引用只在你点击「联网核实」后查询，发出的只有 DOI。统计结论针对你提供的这批样本，实验设计和因果解释仍需自己判断。
+
+<details>
+<summary>v0.6.0 的功能：追查反例、批量导入、查找替换、运行排障</summary>
 
 在概览切到 **质控误差 → 查看分析 → 跨方案对照与 CSV**，选择「有升有降」。同一份模拟数据里，QC-03 在线性拟合下误差增加 0.05 mg/L，在加权拟合下却减少 0.02 mg/L。点样本编号，直接回到输入表的原始行。
 
@@ -36,10 +56,12 @@
 | 我想做什么 | 入口与结果 |
 | --- | --- |
 | 追查反例 | 数据分析 → 跨方案对照。可按样本搜索、筛选和排序，导出全部或所有匹配分页的 CSV。每个样本每种方法占一行，原始统计不随筛选变化。 |
-| 一次加入多条引用 | 研究设计 → [批量导入](docs/images/bulk.png)。每行一个 DOI 或 HTTPS 链接，可粘贴第二列标题。先检查格式和重复项，再添加。不会联网核实文献。 |
+| 一次加入多条引用 | 研究设计 → [批量导入](docs/images/bulk.png)。每行一个 DOI 或 HTTPS 链接，可粘贴第二列标题。先在本机检查格式和重复项，再添加。需要时另点「核实引用」联网核对。 |
 | 和同事讨论计划 | 研究设计 → [检查与导出](docs/images/plan.png)。可预览、复制或下载 Markdown，包含问题、假设、来源名称和链接、各批任务，省略附件正文和引用笔记。分享前请自行核对。 |
 | 统一全文用词 | 论文工作室 → [查找替换](docs/images/write-tools.png)。⌘F 或 Ctrl+F 查找，Enter 和 Shift+Enter 切换。先预览，再替换一处或全部。修改后可撤销和重新核稿。点击「大纲」按 Markdown 标题跳转。 |
 | 确认运行卡在哪 | 运行与稿件 → [查看下一步](docs/images/run-guide.png)。按状态筛选，定位需修订或输入已过期的阶段，查看复核意见。排障摘要只列阶段序号、状态、尝试次数和复核结论。截图为模拟运行。 |
+
+</details>
 
 按 `?` 查看常用快捷键，按 ⌘K 或 Ctrl+K 搜索命令。Mac 版会记住深色、浅色或跟随系统的选择。
 
@@ -74,7 +96,7 @@
 
 - **换语言，接着写。** 在侧栏底部或手机顶栏选择 `EN` / `中文`。Mac 菜单和工人面板同步切换。已有正文、原始表格、研究问题和证据保持原文。
 - **核对一条记录。** 从稿件点开 `[R2]`，按编号查样本，或只看变差的记录。修正前会标出差异，确认后只改对应行，还能撤销。
-- **从 ZIP 继续。** 工作台可直接打开 v0.3.0 至 v0.6.0 的研究包。先校验清单、复算原始观测，再恢复主题、模板和可编辑稿件。
+- **从 ZIP 继续。** 工作台可直接打开 v0.3.0 至 v0.7.0 的研究包。先校验清单、复算原始观测，再恢复主题、模板和可编辑稿件。
 
 [查看英文界面](docs/images/home-en.png) · [逐例核对](docs/images/case-details.png) · [核稿差异](docs/images/repair.png) · [任务详情](docs/images/stage.png) · [版本记录](CHANGELOG.md)
 
@@ -96,7 +118,7 @@
 
 **Mac 独立版**　[下载并安装](docs/macOS.md)后即可打开。内置 Codex CLI、Deno、Python 和 Node.js。支持 Apple Silicon、macOS 13.5+，采用临时签名，未经过 Apple 公证。研究派工与复核需要本机 Git。
 
-**源码版**　准备 Git 2.38+、Deno 2 和 Python 3.11+（命令为 `python3`）。数学研究和桌面 MCP 另外使用 Node.js 24。离线预览无需模型账号、第三方 Python 包或 TeX。
+**源码版**　准备 Git 2.38+、Deno 2 和 Python 3.11+。Windows 用户克隆后双击 `Research-Orchestra.cmd`，详见 [Windows 指南](docs/windows.md)。数学研究和桌面 MCP 另外使用 Node.js 24。离线预览无需模型账号、第三方 Python 包或 TeX。
 
 ```sh
 git clone https://github.com/FelixJiashengFu/research-orchestra.git
@@ -161,8 +183,8 @@ deno task verify --input revision.zip
 [Worker Orchestrator](worker/) 负责调度与复算，[PaperOrchestra Studio](studio/) 负责写作和检查。编辑稿件时点击右侧的轮次或来源编号，便能在正文定位对应标记。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/paper-dark.png">
-  <img src="docs/images/paper.png" alt="在论文工作室编辑模拟质控结果，右侧是复核计划、两轮实验和来源索引。">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/paper-dark.webp">
+  <img src="docs/images/paper.webp" alt="在论文工作室编辑模拟质控结果，右侧是复核计划、两轮实验和来源索引。">
 </picture>
 
 以下[模拟质控记录](examples/assay.csv)比较两种拟合方法的误差，单位为 mg/L。6 个样本中两种方法各有 1 个样本变差。线性拟合在 QC-03 上变差，加权拟合在 QC-05 上变差。
@@ -170,7 +192,7 @@ deno task verify --input revision.zip
 <details>
 <summary>查看同一组模拟数据在分析页的配对图</summary>
 
-![六组模拟质控记录与基线对照。QC-03 是线性拟合误差上升的样本。](docs/images/analysis.png)
+![六组模拟质控记录与基线对照，上方给出置信区间、Holm 校正 p 值和影响最大的样本。QC-03 是线性拟合误差上升的样本。](docs/images/analysis.webp)
 
 </details>
 
@@ -183,11 +205,13 @@ deno task write --input study.zip --output artifacts/assay
 检查 `artifacts/assay/manuscript.md`、`ledger.json` 和 `raw_materials/`。最后一步会运行 Studio 原生输入预检。需要模型写作时请先阅读[环境、费用和数据流说明](docs/writing.md)。同名 ZIP 和已有输出目录不会被覆盖。
 
 - **纸面数字可复算。** 采用首列 `caseId`、第二列 `baseline`、其后 1–3 个方案的 CSV 或 TSV。方向选 `minimize` 或 `maximize`，正改善值表示候选更好。最多 1,000 对样本。搜索、排序和每页 12 对的筛选只影响显示，汇总与导出保留全量观测。
-- **复核有边界。** `[S1]` 指向去重后的来源，`[R1]` 指向实验轮次。自动检查覆盖编号、原始七列汇总表、单独成行的 `[R1] improvement=3000 ms`、带样本编号的基线和方案记录，以及部分中英文措辞。自由文本的科学结论、引文是否支持论点仍需核实。
+- **复核有边界。** `[S1]` 指向去重后的来源，`[R1]` 指向实验轮次。自动检查覆盖编号、原始七列汇总表、单独成行的 `[R1] improvement=3000 ms`、带样本编号的基线和方案记录，正文中的 t、p、95% 置信区间，以及部分中英文措辞。自由文本的科学结论、引文是否支持论点仍需核实。
 - **版本变了就重查。** 从运行进入时重读 Git 记录，检查上游尝试与复核结论。修改稿件、数据或模板会改变清单。导出和准备复核前需与预览时的清单一致。外部导入不会继承运行的复核状态。
 - **研究包保留证据。** 9 个文件包含逐例观测、来源、实验轮次、模板信息和稿件。Studio 使用 BagIt 校验完整性。包内不收集原始附件、任意本机路径或实验脚本，完整复现实验另用「运行与稿件」中的原始项目归档。
 
 **直接保存项目。** 在论文工作室确认「保存到 Studio」后，通过 Studio 项目列表或 `po_projects` 的 `get` 操作继续编辑。没有安装桌面端时，默认使用 Studio 插件项目库。可通过 `PAPER_ORCHESTRA_DB` 指向同一个本机数据库。系统会复用相同版本，稿件内容有变动时创建新项目，保留已有编辑。命令行可在原预览命令后加 `--save-project --manifest <预览摘要>`，与 `--output` 分开使用。
+
+**命令行查引用。** `deno task paper cite --input manuscript.md --allow-network --bib references.bib` 逐个核对文稿里的 DOI 和 arXiv 链接，只发送 DOI。发现已撤稿或不存在的文献时，以状态码 1 退出，可放进投稿前的检查脚本。
 
 还可以使用 `deno task paper demo`、`deno task paper venues`、`deno task paper evidence --input evidence.json --draft manuscript.md` 或 `deno task paper run --run-id ID --head SHA`。加 `--json` 获取完整检查结果，加 `--manifest` 固定清单摘要。
 
@@ -214,9 +238,9 @@ Claude Code 可在支持一步安装的版本中输入以下命令。
 
 研究、数学成员、论文写作和独立复核使用通过 ChatGPT 登录的 Codex。没有登录仍能离线分析和核稿。模型任务遇到登录或额度问题会停止，不会自动改用付费 API 密钥。使用方式和限额以[账号与工作区设置](https://developers.openai.com/codex/auth/)为准。
 
-默认研究目录为 `~/.research-orchestra`，可用 `DS_WORKERS_HOME` 指定独立目录。Studio 的文献库可以沿用本机数据，模型路由固定为 Codex 的 ChatGPT 登录。可用 `ORCHESTRA_PYTHON` 选择离线适配器的 Python 解释器。写作命令使用当前环境的 `python3`。
+默认研究目录为 `~/.research-orchestra`，可用 `DS_WORKERS_HOME` 指定独立目录。Studio 的文献库可以沿用本机数据，模型路由固定为 Codex 的 ChatGPT 登录。可用 `ORCHESTRA_PYTHON` 选择离线适配器的 Python 解释器。未指定时自动寻找 3.11 或更高版本。
 
-预览、核稿、打包与复核项目准备都可离线完成。准备复核时，稿件、证据和检查数据合计上限为 1 MB。工作台复核默认用 Codex 和 50,000 Token 预算，在途调用可能超过预算。只在确认资料可以交给 OpenAI 后派工。登录状态不代表剩余额度。公共检索会发送检索词。分享研究包前请检查个人信息和授权。
+预览、核稿、打包与复核项目准备都可离线完成。准备复核时，稿件、证据和检查数据合计上限为 1 MB。工作台复核默认用 Codex 和 50,000 Token 预算，在途调用可能超过预算。只在确认资料可以交给 OpenAI 后派工。登录状态不代表剩余额度。公共检索会发送检索词，核实引用只发送 DOI，两者都需要你主动点击。分享研究包前请检查个人信息和授权。
 
 ## 开发与验证
 
@@ -227,7 +251,7 @@ deno task test:worker
 deno task test:studio
 ```
 
-[浏览器测试](tests/ui-smoke.mjs)另需 Playwright 和 Chromium。若 Playwright 已全局安装，在 macOS 或 Linux 可运行 `NODE_PATH="$(npm root -g)" deno task test:ui`。测试在临时工作区检查新手练习、草稿恢复、表头修正、长稿定位、手机与桌面布局、快捷键、两种语言、模板切换、逐例纠错、损坏包拒绝、研究包回读和跨窗口工人面板。额外安装 axe-core 并设置 `RO_A11Y=1` 即可复现 CI 的自动无障碍检查。测试不会调用模型。
+[浏览器测试](tests/ui-smoke.mjs)另需 Playwright 和 Chromium。若 Playwright 已全局安装，在 macOS 或 Linux 可运行 `NODE_PATH="$(npm root -g)" deno task test:ui`。测试在临时工作区检查新手练习、草稿恢复、表头修正、长稿定位、手机与桌面布局、快捷键、两种语言、模板切换、逐例纠错、损坏包拒绝、研究包回读和跨窗口工人面板。`node tests/ui-smoke.mjs exerciseInference` 可只跑其中一项。额外安装 axe-core 并设置 `RO_A11Y=1` 即可复现 CI 的自动无障碍检查。测试不会调用模型。
 
 [崩溃恢复测试](tests/recovery-crash.mjs)随 `deno task test:ui` 运行。测试让隔离的 Chromium 页面崩溃，强制终止测试服务，再用新浏览器和不同端口恢复最后写入的版本。
 

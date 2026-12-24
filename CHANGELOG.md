@@ -2,6 +2,29 @@
 
 [中文使用指南](README.md) · [English guide](README.en.md)
 
+## 0.7.0 · 2026-12-23
+
+### 经得起审稿人追问
+
+- 数据分析给出配对 t 检验的 95% 置信区间、p 值与 dz。多个方案作 Holm 校正，附精确 Wilcoxon 和符号检验、逐例剔除的影响分析，以及样本量估算。
+- 核稿时重算正文里的 t、自由度、p 和 95% 置信区间，指出不符的行并可对照修正。结论尚无定论却写「显著」时给出提醒。
+- 导出投稿用配对图，单栏 85 mm 或双栏 178 mm，支持 SVG、600 dpi PNG 和灰度。研究包的 LaTeX 稿加入同一张矢量图。
+- 核实引用。向 Crossref、DataCite 和 doi.org 查询 DOI 是否存在、题名是否一致、有无撤稿或更正，可导出 .bib 或复制 GB/T 7714。命令行增加 `deno task paper cite`，MCP 的 `sources` 增加 `verify`。
+- Windows 可双击 `Research-Orchestra.cmd` 在独立窗口使用，关闭窗口即退出。`deno task shortcut` 添加开始菜单图标。CI 增加 Windows 任务。
+- 修复 Windows 上的插件启动、Microsoft Store 的 Python 占位程序、缺少 `PATHEXT` 时找不到 Node.js 与 Git、中文 LaTeX 稿缺字体无法编译等问题。
+- 研究包仍为 9 个文件。旧版研究包照常打开，统计结果在打开时重新计算。
+
+### Ready for reviewers
+
+- Paired t intervals, p values and dz, Holm adjustment across methods, exact Wilcoxon and sign tests, leave-one-out influence and sample-size estimates.
+- Recompute t, df, p and 95% CI values written in ordinary sentences. Warn when the text claims significance but the adjusted test is inconclusive.
+- Export an 85 or 178 mm paired figure as SVG or 600 dpi PNG, in color or grayscale. The LaTeX draft contains the same vector figure.
+- Check references against Crossref, DataCite and doi.org for missing DOIs, different titles, retractions and corrections. Export BibTeX or GB/T 7714. Also available as `deno task paper cite` and `verify` in the MCP `sources` tool.
+- Run on Windows in a separate app window with `Research-Orchestra.cmd`. Add a Start menu entry with `deno task shortcut`. CI now covers Windows.
+- Fix plugin startup on Windows, the Microsoft Store Python placeholder, hosts that omit `PATHEXT`, and Chinese LaTeX drafts that failed without the Fandol fonts.
+
+The macOS download remains at v0.6.0. Mac users can run this version from source.
+
 ## 0.6.0 · 2026-12-21
 
 - 研究设计支持本机批量检查 DOI 和 HTTPS 链接、去重、预览附件、撤销移除和导出 Markdown 计划。
