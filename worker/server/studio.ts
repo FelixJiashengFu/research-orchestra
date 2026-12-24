@@ -19,6 +19,7 @@ import {
 import { join } from "./util.ts";
 import { analyzeTable } from "./measurements.ts";
 import { object, type Row } from "./rpc.ts";
+import { checkCitations } from "./citations.ts";
 import { findSources, type Source } from "./sources.ts";
 import { createStudy, studyInputs } from "./study.ts";
 
@@ -33,6 +34,14 @@ const headers = {
 const json = (value: unknown, status = 200) => Response.json(value, { status, headers });
 const error = (message: string, status: number) => json({ error: message }, status);
 const assets = new Map([
+  ["/studio/citation-check.css", ["./studio/citation-check.css", "text/css"]],
+  ["/studio/citation-check.js", ["./studio/citation-check.js", "text/javascript"]],
+  ["/studio/doi.js", ["./studio/doi.js", "text/javascript"]],
+  ["/studio/inference.css", ["./studio/inference.css", "text/css"]],
+  ["/studio/inference.js", ["./studio/inference.js", "text/javascript"]],
+  ["/studio/figure.js", ["./studio/figure.js", "text/javascript"]],
+  ["/studio/figure-export.js", ["./studio/figure-export.js", "text/javascript"]],
+  ["/studio/stat-text.js", ["./studio/stat-text.js", "text/javascript"]],
   ["/studio/run-guide.css", ["./studio/run-guide.css", "text/css"]],
   ["/studio/run-guide.js", ["./studio/run-guide.js", "text/javascript"]],
   ["/studio/writing-tools.css", ["./studio/writing-tools.css", "text/css"]],
@@ -223,6 +232,7 @@ async function action(
   }
   if (name === "preview") return json(preview(a));
   if (name === "analyze") return json(analyzeTable(a));
+  if (name === "sample-size") return json(core("design", a));
   if (name === "source-check") {
     // Local normalization only, with one verdict per input row. There is
     // deliberately no search, file resolution or network fallback here.
@@ -243,6 +253,11 @@ async function action(
     const disconnect = new AbortController();
     info.completed.catch(() => disconnect.abort());
     return json(await findSources(a, disconnect.signal));
+  }
+  if (name === "citation-check") {
+    const disconnect = new AbortController();
+    info.completed.catch(() => disconnect.abort());
+    return json(await checkCitations(a, disconnect.signal));
   }
   if (name === "create") {
     if (a.confirm !== true) throw new Error("请确认创建本机研究目录。");

@@ -14,6 +14,7 @@ import { exerciseRecovery } from "./recovery-ui.mjs";
 import { exerciseGuidance } from "./guidance.mjs";
 import { exerciseReviewGuide } from "./review-guide.mjs";
 import { exerciseTableHelp } from "./table-help.mjs";
+import { exerciseCitations, exerciseInference } from "./rigor.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
@@ -124,6 +125,7 @@ async function checkWorkbench(page, url, dir, env, exercise) {
     "preview",
     "source-check",
     "analyze",
+    "sample-size",
     "paper",
     "paper-venues",
     "paper-bundle",
@@ -319,6 +321,8 @@ async function main() {
       reducedMotion: "reduce",
       serviceWorkers: "block",
     };
+    // Name one or more exercises to run only those.
+    const only = process.argv.slice(2);
     for (
       const exercise of [
         exerciseDesignTools,
@@ -329,9 +333,12 @@ async function main() {
         exerciseTableHelp,
         exerciseReviewGuide,
         exerciseGuidance,
+        exerciseInference,
+        exerciseCitations,
         null,
       ]
     ) {
+      if (only.length && !only.includes(exercise?.name)) continue;
       const context = await browser.newContext(options);
       if (checkAccessibility) {
         await context.addInitScript({
@@ -342,7 +349,7 @@ async function main() {
       await checkWorkbench(page, url, dir, env, exercise);
       await context.close();
     }
-    console.log(
+    if (!only.length) console.log(
       "Passed bilingual navigation, layout, evidence, audit, corrections, verified ZIP reopen, filtered exports, run history and worker controls.",
     );
   } finally {

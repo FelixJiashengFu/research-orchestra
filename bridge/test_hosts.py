@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def host(config, directory):
     cwd = ROOT / config.get("cwd", ".")
     args = [part.replace("${CLAUDE_PLUGIN_ROOT}", str(ROOT)) for part in config["args"]]
-    env = {k: os.environ[k] for k in ("PATH", "SystemRoot", "TMP", "TEMP", "TMPDIR") if k in os.environ}
+    env = {k: os.environ[k] for k in ("PATH", "SystemRoot", "SystemDrive", "ProgramData", "TMP", "TEMP", "TMPDIR") if k in os.environ}
     env.update(HOME=directory, USERPROFILE=directory, DS_WORKERS_HOME=directory,
                PAPER_ORCHESTRA_PLUGIN_DATA=directory, PAPER_ORCHESTRA_DB=str(Path(directory) / "test.db"),
                DS_WORKERS_PANEL="0", DENO_NO_UPDATE_CHECK="1")
@@ -45,7 +45,7 @@ class HostTests(unittest.TestCase):
         catalogs = {}
         for platform in ("codex", "claude"):
             manifest = ROOT / f".{platform}-plugin" / "mcp.json"
-            servers = json.loads(manifest.read_text())["mcpServers"]
+            servers = json.loads(manifest.read_text(encoding="utf-8"))["mcpServers"]
             self.assertEqual(set(servers), {"orchestra", "orchestra_papers", "orchestra_desktop"})
             with tempfile.TemporaryDirectory() as tmp:
                 for name in ("orchestra", "orchestra_papers", "orchestra_desktop"):

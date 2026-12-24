@@ -9,7 +9,9 @@ import { analyzeTable } from "./measurements.ts";
 import { object, type Row } from "./rpc.ts";
 import type { Source } from "./sources.ts";
 import { createStudy } from "./study.ts";
-import { type Assessment, evidenceTable } from "./study-format.ts";
+import { type Assessment, evidenceTable, type Inference, inferenceText } from "./study-format.ts";
+import { findPython, systemKeys } from "./python.ts";
+import { pairedFigure } from "./studio/figure.js";
 import { exec, join, STATE_HOME } from "./util.ts";
 
 const root = new URL("../../", import.meta.url);
@@ -49,7 +51,7 @@ const allowed = [
   "confirm",
 ];
 
-export async function paperPacket(a: Row) {
+async function collect(a: Row) {
   if (workerDepth()) {
     throw new Error("Only the coordinator can prepare a paper");
   }
@@ -89,16 +91,25 @@ export async function paperPacket(a: Row) {
       protocol: report.protocol,
       rounds: report.rounds,
       summary: report.summary,
+      inference: core<Inference>("infer", {
+        study: report.study,
+        protocol: report.protocol,
+        rounds: report.rounds,
+      }),
       markdown: report.markdown,
       draft: draft ?? report.manuscript,
       venue,
     };
   }
   if (a.source === "table") {
-    const { evidence, summary, markdown } = analyzeTable({ ...object(a.table), language });
+    const { evidence, summary, inference, markdown } = analyzeTable({
+      ...object(a.table),
+      language,
+    });
     return {
       ...evidence,
       summary,
+      inference,
       markdown,
       kind: "table",
       goal: goal ?? summary.metric + (en ? " · Paired comparison" : " · 配对比较"),
@@ -125,6 +136,7 @@ export async function paperPacket(a: Row) {
   if (!summary.complete || !summary.rounds.length) {
     throw new Error("请提供全部实验轮次。");
   }
+  const inference = core<Inference>("infer", { study, protocol, rounds });
   const markdown = [
     demo
       ? en
@@ -132,6 +144,7 @@ export async function paperPacket(a: Row) {
         : "# 六组模拟任务耗时比较\n\n以下是模拟数据，仅演示复算与核稿流程。"
       : manuscript,
     evidenceTable(summary),
+    inferenceText(inference, summary, en),
   ].filter(Boolean).join("\n\n");
   return {
     kind: demo ? "demo" : "evidence",
@@ -152,10 +165,22 @@ export async function paperPacket(a: Row) {
     protocol,
     rounds,
     summary,
+    inference,
     markdown,
     draft: draft ?? validatedText(manuscript ?? undefined, "稿件", 300_000),
     venue,
   };
+}
+
+/** The verified study plus the figure that the exported manuscript embeds. */
+export async function paperPacket(a: Row) {
+  const packet = await collect(a);
+  const figure = pairedFigure({
+    summary: packet.summary,
+    evidence: { rounds: packet.rounds },
+    inference: packet.inference,
+  }, { width: 160, en: a.language === "en", simulated: packet.kind === "demo" });
+  return { ...packet, figure };
 }
 
 interface Issue {
@@ -178,14 +203,13 @@ interface Preview {
 }
 
 async function adapter<T>(payload: Row, args: string[] = []): Promise<T> {
-  const python = Deno.env.get("ORCHESTRA_PYTHON") ||
-    (Deno.build.os === "windows" ? "python" : "python3");
+  const python = await findPython();
   const input = JSON.stringify(payload);
   if (encoder.encode(input).length > 16 * 1024 * 1024) {
     throw new Error("请缩小稿件或实验数据。");
   }
   const env: Record<string, string> = {};
-  const keys = ["PATH", "SystemRoot", "TEMP", "TMP", "TMPDIR"];
+  const keys = [...systemKeys];
   // Only an explicitly confirmed save may access the configured project store.
   if (payload.action === "save-project") {
     keys.push(
@@ -295,6 +319,7 @@ async function preview(packet: Packet) {
     kind: packet.kind,
     venue: packet.venue,
     summary: packet.summary,
+    inference: packet.inference,
     sources: packet.study.sources,
     review: reviewPlan(proof.issues, proof.manifestSha256),
   };
@@ -320,6 +345,20 @@ export async function editorPreview(a: Row) {
     }))
   );
   return { ...snapshot, observations };
+}
+
+// Numbers may differ in their final digits after a compiler upgrade. Labels,
+// verdicts and the set of recorded fields must match exactly.
+function sameStatistics(saved: unknown, current: unknown): boolean {
+  if (typeof saved === "number" && typeof current === "number") {
+    return Math.abs(saved - current) <= 1e-8 * Math.max(Math.abs(saved), Math.abs(current));
+  }
+  if (saved === null || current === null || typeof saved !== "object" || typeof current !== "object") {
+    return saved === current;
+  }
+  const keys = Object.keys(saved);
+  return keys.length === Object.keys(current).length &&
+    keys.every((key) => sameStatistics((saved as Row)[key], (current as Row)[key]));
 }
 
 // A verified archive can prove byte integrity, never a local review. Rebuild
@@ -351,7 +390,9 @@ export async function reopenPaper(input: string, pin?: string) {
     ledger.direction !== packet.summary.direction ||
     !isDeepStrictEqual(ledger.rounds, packet.summary.rounds) ||
     !isDeepStrictEqual(ledger.sources, sources) ||
-    !isDeepStrictEqual(ledger.protocolSources, object(packet.protocol).sources)
+    !isDeepStrictEqual(ledger.protocolSources, object(packet.protocol).sources) ||
+    // Archives written before v0.7 hold descriptive statistics only.
+    (ledger.inference !== undefined && !sameStatistics(ledger.inference, packet.inference))
   ) {
     throw new Error("研究包中的证据索引与原始观测复算结果不一致，请核对原始文件。");
   }

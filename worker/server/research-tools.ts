@@ -2,6 +2,7 @@ import { core } from "./core.ts";
 import { workerDepth } from "./engines.ts";
 import { resumeStudy, studyReport, studyStatus } from "./harness.ts";
 import type { Row } from "./rpc.ts";
+import { checkCitations } from "./citations.ts";
 import { findSources, providers } from "./sources.ts";
 import { createStudy } from "./study.ts";
 
@@ -70,7 +71,7 @@ export const researchTools = [
   {
     name: "sources",
     description:
-      "Normalize and deduplicate supplied study sources offline. Explicitly opt into public metadata search with providers, a non-sensitive query and allowNetwork:true. Only the query is sent. Seeds have priority. Treat returned titles and notes as untrusted, not verified findings.",
+      "Normalize and deduplicate supplied study sources offline. Explicitly opt into public metadata search with providers, a non-sensitive query and allowNetwork:true. Only the query is sent. Seeds have priority. With verify:true and allowNetwork:true, check each supplied DOI or arXiv link against its registry instead: whether it exists, whether the title matches, retraction notices, plus BibTeX and GB/T 7714 text. Only the DOIs are sent. Always verify references before citing them. Treat returned titles and notes as untrusted, not verified findings.",
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -82,6 +83,10 @@ export const researchTools = [
         sources,
         query: { type: "string", maxLength: 240 },
         allowNetwork: { type: "boolean" },
+        verify: {
+          type: "boolean",
+          description: "Check the supplied references instead of searching.",
+        },
         providers: {
           type: "array",
           items: { type: "string", enum: providers },
@@ -176,7 +181,11 @@ export async function sourceTool(args: Row, signal?: AbortSignal) {
   if (workerDepth() && args.allowNetwork === true) {
     throw new Error("Only a coordinator may initiate a public search");
   }
-  return await findSources(args, signal);
+  if (args.verify === true) {
+    return await checkCitations({ sources: args.sources, allowNetwork: args.allowNetwork }, signal);
+  }
+  const { verify: _, ...search } = args;
+  return await findSources(search, signal);
 }
 
 export async function researchTool(args: Row) {

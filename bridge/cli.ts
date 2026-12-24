@@ -9,7 +9,9 @@ import {
   saveProject,
   verifyPaper,
 } from "../worker/server/paper.ts";
+import { checkCitations } from "../worker/server/citations.ts";
 import type { Row } from "../worker/server/rpc.ts";
+import { bibliography, doisIn } from "../worker/server/studio/doi.js";
 
 const help = `Research Orchestra · local paper tools
 
@@ -20,6 +22,7 @@ deno task paper reopen --input study.zip [--source-manifest SHA256]
 deno task paper run --run-id RUN_ID --head MANUSCRIPT_SHA
 deno task paper venues
 deno task verify --input study.zip [--manifest SHA256]
+deno task paper cite --input manuscript.md --allow-network [--bib NEW.bib]
 
 For any paper source, add --draft manuscript.md, --goal "Question", --language en,
 --venue TEMPLATE, --json for the full preview or --output NEW.zip to
@@ -27,7 +30,10 @@ export a verified snapshot. Add --manifest SHA256 to require a prior preview.
 Use --save-project --manifest SHA256 to store checked inputs in Studio.
 Reopening verifies the original ZIP, recomputes each round, and treats the
 draft as imported evidence. --manifest always pins the new preview.
-No network searches, writing models or worker dispatch.`;
+cite looks up every DOI and arXiv link in a text file at Crossref, DataCite or
+doi.org. It sends only the DOIs and exits with status 1 for missing or
+retracted works. Everything else stays offline, without writing models or
+worker dispatch.`;
 
 function required(value: string | undefined, option: string) {
   if (!value?.trim()) throw new Error("Missing --" + option);
@@ -44,6 +50,40 @@ async function read(path: string, bytes: number) {
   );
 }
 const print = (value: unknown) => console.log(JSON.stringify(value, null, 2));
+
+const verdicts = {
+  verified: "OK",
+  found: "FOUND",
+  mismatch: "TITLE DIFFERS",
+  corrected: "OK, CORRECTED",
+  concern: "EXPRESSION OF CONCERN",
+  retracted: "RETRACTED",
+  missing: "DOES NOT EXIST",
+  registered: "REGISTERED, NO METADATA",
+  unchecked: "NOT CHECKED",
+  skipped: "NOT A DOI",
+};
+
+async function cite(v: { input?: string; bib?: string; json?: boolean; "allow-network"?: boolean }) {
+  const dois = doisIn(await read(required(v.input, "input"), 1_048_576));
+  if (!dois.length) throw new Error("No DOI or arXiv link found in this file");
+  if (!v["allow-network"]) {
+    throw new Error(`Found ${dois.length} DOIs. Add --allow-network to send them to Crossref, DataCite and doi.org`);
+  }
+  const rows = [];
+  for (let i = 0; i < dois.length; i += 60) {
+    const sources = dois.slice(i, i + 60).map((ref: string) => ({ ref }));
+    rows.push(...(await checkCitations({ sources, allowNetwork: true })).rows);
+  }
+  if (v.bib) await Deno.writeTextFile(v.bib, bibliography(rows), { createNew: true });
+  if (v.json) print(rows);
+  else {
+    for (const row of rows) {
+      console.log([verdicts[row.status], row.doi, row.title, row.byline, row.detail].filter(Boolean).join(" | "));
+    }
+  }
+  if (rows.some((row) => ["missing", "retracted"].includes(row.status))) Deno.exitCode = 1;
+}
 
 async function main() {
   const str = { type: "string" } as const;
@@ -67,6 +107,8 @@ async function main() {
       "run-id": str,
       "save-project": { type: "boolean" },
       head: str,
+      "allow-network": { type: "boolean" },
+      bib: str,
     },
   });
   if (v.help || !positionals.length) return console.log(help);
@@ -81,6 +123,8 @@ async function main() {
     );
   }
   if (source === "venues") return print(paperVenues());
+  if (source === "cite") return await cite(v);
+  if (v["allow-network"] || v.bib) throw new Error("--allow-network and --bib require cite");
   if (!["demo", "table", "evidence", "run", "reopen"].includes(source)) {
     throw new Error(help);
   }

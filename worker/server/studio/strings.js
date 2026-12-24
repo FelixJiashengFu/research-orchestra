@@ -225,6 +225,23 @@ export const english = {
   "定位原始行": "Go to source row",
   "计算配对差值": "Compute paired differences",
   "方案对比": "Method comparison",
+  "论文图": "Figure",
+  "核实引用": "Check references",
+  "向 Crossref、DataCite 和 doi.org 查询 DOI 是否存在、题名是否一致、有无撤稿或更正。只发送下列 DOI，题名在本机比对，稿件和数据不会离开本机。":
+    "Ask Crossref, DataCite and doi.org whether each DOI exists, whether its title matches, and whether it was retracted or corrected. Only the DOIs below are sent. Titles are compared locally. Your manuscript and data stay on this computer.",
+  "查到记录只说明文献存在，不说明它支持你的论点。没有撤稿记录也不等于没有问题。请阅读原文。":
+    "A record shows that a work exists, not that it supports your claim. No retraction on record does not rule out problems. Read the original.",
+  "复制 GB/T 7714": "Copy GB/T 7714",
+  "下载 .bib": "Download .bib",
+  "导出论文图": "Export a figure",
+  "版面宽度": "Column width",
+  "单栏 85 mm": "Single column, 85 mm",
+  "双栏 178 mm": "Double column, 178 mm",
+  "配色": "Colors",
+  "彩色": "Color",
+  "灰度印刷": "Grayscale print",
+  "复制图注": "Copy caption",
+  "SVG 矢量图": "SVG vector",
   "图表方案": "Method to plot",
   "用于研究设计": "Use in study",
   "数学复算": "Math check",
@@ -268,7 +285,7 @@ export const english = {
   "Markdown 正文": "Markdown draft",
   "稿件阅读预览": "Manuscript preview",
   "撤销上次替换": "Undo last replacement",
-  "保留 [S1] 来源和 [R1] 轮次标记。检查覆盖原始汇总表及单独成行的改善值和样本记录，其他表述请人工核实。":
+  "保留 [S1] 来源和 [R1] 轮次标记。检查覆盖汇总表、单独成行的改善值和样本记录，以及正文中的 t、p 和 95% 置信区间。其他表述请人工核实。":
     "Keep the [S1] source and [R1] round markers. Checks cover the original summary table and standalone improvement and sample lines. Review other claims manually.",
   "重新检查": "Check again",
   "模板用于下一步的 Studio 排版。包内的通用 LaTeX 草稿可用 XeLaTeX 编译。":

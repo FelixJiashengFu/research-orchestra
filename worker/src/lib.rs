@@ -2,6 +2,7 @@
 mod compose;
 mod eval;
 mod evidence;
+mod infer;
 mod plan;
 mod research;
 mod workflow;
@@ -14,6 +15,8 @@ pub fn execute(op: &str, input: Value) -> Result<Value, String> {
         "compose" => compose::compose(input),
         "sources" => research::sources(input),
         "research" => research::assess(input),
+        "infer" => infer::infer(input),
+        "design" => infer::design(input),
         "plan" => plan::plan(input),
         "gate" => evidence::gate(input),
         "handoff" => evidence::handoff(input),

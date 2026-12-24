@@ -362,6 +362,15 @@ export async function loadRuns() {
   }
 }
 
+/** Unfinished tasks that end with this process. */
+export function activeTasks(): number {
+  let count = 0;
+  for (const run of runs.values()) {
+    if (run.owner === Deno.pid) count += run.tasks.filter((t) => !TERMINAL.has(t.state)).length;
+  }
+  return count;
+}
+
 export async function shutdown() {
   stopping = true;
   for (const run of runs.values()) {

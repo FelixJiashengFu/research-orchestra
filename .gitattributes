@@ -1,0 +1,8 @@
+# Hash checks and generated bundles compare exact bytes on every platform.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.png binary
+*.wasm binary
+*.gz binary
+*.ico binary
+*.webp binary

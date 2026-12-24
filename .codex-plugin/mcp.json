@@ -36,9 +36,13 @@
       "tool_timeout_sec": 3720
     },
     "orchestra_papers": {
-      "command": "python3",
+      "command": "deno",
       "args": [
-        "-B",
+        "run",
+        "-A",
+        "--no-config",
+        "--quiet",
+        "./bridge/python.ts",
         "./bridge/studio_mcp.py"
       ],
       "cwd": ".",

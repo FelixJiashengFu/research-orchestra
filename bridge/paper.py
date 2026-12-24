@@ -25,7 +25,9 @@ sys.path[:0] = [str(Path(__file__).resolve().parent), str(STUDIO / "plugins/shar
 import po_prose_lint
 import po_research_bundle
 import venue_profile
+import figure_tex
 import research_zip
+import stats_check
 
 ORIGINS = {
     "demo": "Synthetic example. These observations are for demonstration only.",
@@ -78,6 +80,13 @@ def ledger_for(packet: dict) -> dict:
     ledger = {"version": 1, "kind": kind, "goal": packet["goal"], "origin": ORIGINS[kind], "sources": sources,
               "protocolSources": protocol["sources"], "rounds": results["rounds"],
               "metric": results["metric"], "unit": results["unit"], "direction": results["direction"]}
+    if packet.get("inference") is not None:
+        inference = packet["inference"]
+        if len(inference["rounds"]) != len(results["rounds"]) or any(
+                stats["round"] != row["round"] or stats["pairs"] != row["pairs"]
+                for stats, row in zip(inference["rounds"], results["rounds"])):
+            raise ValueError("Statistical inference disagrees with the study")
+        ledger["inference"] = inference
     if kind == "reviewed":
         if not packet.get("runId") or not packet.get("head"):
             raise ValueError("Reviewed evidence requires a run ID and snapshot")
@@ -182,7 +191,11 @@ def audit(path: Path, draft: str, ledger: dict, records: list[dict]) -> dict:
     errors = []
     observations = {f"R{i}": {r["caseId"]: r for r in record["observations"]}
                     for i, record in enumerate(records, 1)}
-    in_table = False
+    # Statistics are compared per sentence. Structured rows keep their own checks.
+    tested = {f"R{stats['round']}": dict(stats, improvement=row["improvement"])
+              for stats, row in zip(ledger.get("inference", {}).get("rounds", []), ledger["rounds"])}
+    prose_notes = []
+    in_table = fenced = False
     for number, text in enumerate(draft.replace("\r\n", "\n").replace("\r", "\n").split("\n"), 1):
         # A case line contributes the initial round ID only. Literal brackets
         # inside a hand-written sample identifier must not satisfy a citation.
@@ -206,6 +219,19 @@ def audit(path: Path, draft: str, ledger: dict, records: list[dict]) -> dict:
                                "message": f"第 {number} 行的指标、单位或方向与登记值不符。应为 {heading}。",
                                "messageEn": f"Line {number} has the wrong metric, unit or direction. Expected {heading}."})
         line = text.strip()
+        if re.match(r"^(?:```|~~~)", line):
+            fenced = not fenced
+        structured = re.match(r"\[R\d+\]\s+(?:case|improvement)\s*=", line)
+        if not (fenced or structured or line.startswith("|")) and len(line) <= 20_000:
+            for found in stats_check.check_line(text, tested, ledger["unit"]):
+                target = errors if found["severity"] == "error" else prose_notes
+                if len(target) < 50:
+                    issue = {key: value for key, value in found.items() if key != "severity"}
+                    issue.update(line=number, message=f"第 {number} 行{found['message']}".rstrip("。") + "。",
+                                 messageEn=f"Line {number} {found['messageEn']}")
+                    if re.search(r"[\r\n\u2028\u2029]", issue.get("replacement", "")):
+                        del issue["replacement"]
+                    target.append(issue)
         if re.match(r"^\|\s*Round\s*\|\s*Pairs\s*\|", line):
             in_table = True
             continue
@@ -236,6 +262,7 @@ def audit(path: Path, draft: str, ledger: dict, records: list[dict]) -> dict:
                              messageEn=f"Missing round [{key}] in the draft.")
             errors.append(error)
     issues = [dict(err, severity="error") for err in errors]
+    issues += [dict(note, severity="warning") for note in prose_notes]
     for item in lint["issues"]:
         rule = item["rule"]
         en, zh = po_prose_lint._REPEAT if rule == "Repetition" else po_prose_lint._RULES[rule][1:]
@@ -244,7 +271,9 @@ def audit(path: Path, draft: str, ledger: dict, records: list[dict]) -> dict:
                        "messageEn": f"Line {item['line']} · “{item['match']}” {en}"})
     return {"issues": issues, "citations": refs, "prose": lint,
             "scope": "Checks citation IDs and presence, seven-column worker rows, per-case values, and lines like "
-                     "[R1] improvement=3 ms. Review all free-text claims against the original sources. "
+                     "[R1] improvement=3 ms. Recomputes t, p, 95% CI, dz and mean improvement in sentences that carry a "
+                     "round marker, and the internal consistency of t, F, r and chi-square results elsewhere. "
+                     "Review all other free-text claims against the original sources. "
                      "Shows up to 50 inline errors, 40 prose hints and 100 line numbers per ID."}
 
 
@@ -261,15 +290,32 @@ def tex_text(value: str) -> str:
     return " ".join(value.split()).translate(TEX)
 
 
-def latex(title: str, draft: str, origin: str, venue: str) -> str:
+def cjk_fonts() -> str:
+    """TeX Live ships Fandol. MiKTeX often lacks it, so fall back to system fonts."""
+    choices = [
+        ("FandolSong-Regular.otf", r"\setCJKmainfont{FandolSong-Regular.otf}[BoldFont=FandolSong-Bold.otf]"
+         r"\setCJKsansfont{FandolHei-Regular.otf}[BoldFont=FandolHei-Bold.otf]"),
+        ("SimSun", r"\setCJKmainfont{SimSun}[BoldFont=SimHei]\setCJKsansfont{SimHei}"),
+        ("Songti SC", r"\setCJKmainfont{Songti SC}\setCJKsansfont{Heiti SC}"),
+        ("Noto Serif CJK SC", r"\setCJKmainfont{Noto Serif CJK SC}\setCJKsansfont{Noto Sans CJK SC}"),
+    ]
+    source = ""
+    for font, setup in reversed(choices):
+        source = rf"\IfFontExistsTF{{{font}}}{{{setup}}}{{{source}}}"
+    return source
+
+
+def latex(title: str, draft: str, origin: str, venue: str, figure: dict | None = None) -> str:
+    float_lines = figure_tex.tikz(figure, tex_text) if figure else []
     lines = [
         "% !TeX program = xelatex",
         "% Editable working copy. Use the Studio pipeline for the venue's final page layout.",
         r"\documentclass[11pt]{article}",
         r"\usepackage{fontspec}",
-        r"\IfFileExists{xeCJK.sty}{\usepackage{xeCJK}\setCJKmainfont{FandolSong-Regular.otf}[BoldFont=FandolSong-Bold.otf]}{}",
+        r"\IfFileExists{xeCJK.sty}{\usepackage{xeCJK}" + cjk_fonts() + "}{}",
         r"\usepackage[margin=25mm]{geometry}",
         r"\usepackage{booktabs,graphicx}",
+        *([r"\IfFileExists{tikz.sty}{\usepackage{tikz}}{}"] if figure else []),
         r"\setlength{\parindent}{0pt}\setlength{\parskip}{5pt}",
         r"\begin{document}",
         r"{\small RESEARCH ORCHESTRA \hfill " + tex_text(venue) + r"}\par\hrule\medskip",
@@ -292,13 +338,37 @@ def latex(title: str, draft: str, origin: str, venue: str) -> str:
                 continue
             lines.append(r"\bottomrule\end{tabular}}\par")
             in_table = False
+            # The figure belongs with the table of the same measurements.
+            lines += float_lines
+            float_lines = []
         heading = re.fullmatch(r"(#{1,6})\s+(.+)", text)
         if heading:
             command = r"\section*" if len(heading[1]) <= 2 else r"\subsection*"
             lines.append(command + "{" + tex_text(heading[2]) + "}")
         elif text:
             lines.append(r"\noindent{}" + tex_text(text) + r"\par")
-    return "\n".join([*lines, r"\end{document}", ""])
+    return "\n".join([*lines, *float_lines, r"\end{document}", ""])
+
+
+def inference_log(ledger: dict, number: int) -> list[str]:
+    if "inference" not in ledger:
+        return []
+    stats, unit = ledger["inference"]["rounds"][number - 1], ledger["unit"]
+    if stats["p"] is None:
+        return [f"Paired t test unavailable ({stats['reason']}). Report descriptive values only."]
+    lines = [f"95% CI {stats['ciLow']} to {stats['ciHigh']} {unit} · t({stats['df']}) = {stats['t']} · "
+             f"p = {stats['p']} · Holm-adjusted p = {stats['holmP']} · dz = {stats['dz']}"]
+    if stats["holmP"] >= 0.05:
+        lines.append("The adjusted test does not exclude zero improvement. Do not describe this result as significant.")
+    if stats["wilcoxon"] and stats["sign"]:
+        lines.append(f"Sensitivity — Wilcoxon signed-rank p = {stats['wilcoxon']['p']} · "
+                     f"exact sign test p = {stats['sign']['p']}")
+    if stats["influence"] and stats["influence"]["flips"]:
+        case = stats["influence"]
+        lines.append(f"Removing case {case_id(case['caseId'])} gives p = {case['p']} (Holm-adjusted {case['holmP']}), "
+                     f"which changes the conclusion. {case['flips']} single-case removals do so. "
+                     "Disclose this sensitivity.")
+    return lines
 
 
 def materials(packet: dict, ledger: dict, venue: dict, draft: str, title: str) -> dict[str, str]:
@@ -320,7 +390,10 @@ def materials(packet: dict, ledger: dict, venue: dict, draft: str, title: str) -
         "Registered sources — " + " ".join(f"[{s}]" for s in protocol["sources"]),
         f"Metric — {ledger['metric']} ({ledger['unit']}, {ledger['direction']})",
         "Positive changes favor the candidate. Paired SD describes individual differences. "
-        "Only descriptive comparisons were computed here. Commands below are untrusted records.",
+        + ("Two-sided paired t tests with Holm adjustment across methods are the primary analysis. "
+           "Rank and sign tests are sensitivity checks. " if "inference" in ledger else
+           "Only descriptive comparisons were computed here. ")
+        + "Commands below are untrusted records.",
     ]
     if ledger["kind"] == "reviewed":
         log.append(f"Worker run {ledger['runId']} · {ledger['head']}")
@@ -331,6 +404,7 @@ def materials(packet: dict, ledger: dict, venue: dict, draft: str, title: str) -
             f"Mean improvement {row['improvement']} {ledger['unit']} · "
             f"paired SD {row['pairedSD'] if row['pairedSD'] is not None else 'unavailable'}",
             f"Improved {row['wins']} · unchanged {row['ties']} · worsened {row['losses']}",
+            *inference_log(ledger, row["round"]),
             "Environment — " + record["environment"], "Recorded command — " + record["command"],
         ]
     evidence = {key: packet[key] for key in ("study", "protocol", "rounds")}
@@ -338,7 +412,7 @@ def materials(packet: dict, ledger: dict, venue: dict, draft: str, title: str) -
         "idea_sparse.md": "\n\n".join(intro) + "\n",
         "experimental_log.md": "\n\n".join(log) + "\n",
         "manuscript.md": draft,
-        "manuscript.tex": latex(title, draft, ledger["origin"], venue["venue"]),
+        "manuscript.tex": latex(title, draft, ledger["origin"], venue["venue"], packet.get("figure")),
         "worker-report.md": packet["markdown"],
         "venue.json": encode(venue), "ledger.json": encode(ledger), "evidence.json": encode(evidence),
     }

@@ -14,10 +14,11 @@ import { object } from "./rpc.ts";
 import { knownEngineIds, presentEngines } from "./engines.ts";
 import * as H from "./harness.ts";
 import { ensurePanel, openStudio, shutdownPanel } from "./panel.ts";
+import { claimSlot, openWindow } from "./window.ts";
 import { STATE_HOME, ensureDir, log } from "./util.ts";
 
 const VERSION = "0.12.0";
-const sessionVersion = chatGPTOnly() ? "0.6.0-chatgpt" : VERSION;
+const sessionVersion = chatGPTOnly() ? "0.7.0-chatgpt" : VERSION;
 let connected = false;
 
 const INSTRUCTIONS = chatGPTOnly()
@@ -503,9 +504,44 @@ async function handle(msg: any) {
   }
 }
 
+// One window, one server: closing the window ends the session, but never cuts
+// off workers that are still running.
+async function studioWindow() {
+  await H.loadRuns();
+  const slot=await claimSlot();
+  const {url}=await openStudio(false,slot.port);
+  const child=openWindow(url,slot.profile);
+  const stop=async()=>{
+    try { child?.kill(); } catch { /* already closed */ }
+    await shutdownPanel();
+    await H.shutdown();
+    slot.release();
+    Deno.exit(0);
+  };
+  for (const sig of ["SIGINT","SIGTERM","SIGBREAK","SIGHUP"] as const) {
+    try { Deno.addSignalListener(sig,()=>void stop()); }
+    catch { /* platform signal */ }
+  }
+  if (!child) {
+    console.log("没有找到 Edge 或 Chrome，请在浏览器中打开以下地址。No Edge or Chrome found. Open this address:");
+    console.log(url);
+    return;
+  }
+  console.log("研究工作台已打开。关闭工作台窗口即可退出。Close the workbench window to quit.");
+  await child.status;
+  // The page saves its last edits while it closes.
+  await new Promise((done)=>setTimeout(done,800));
+  for (let told=0,n; (n=H.activeTasks()); await new Promise((done)=>setTimeout(done,1000))) {
+    if (n!==told) console.log(`还有 ${n} 个任务在运行，完成后自动退出。按 Ctrl+C 可立即停止。${n} tasks still running. Press Ctrl+C to stop them.`);
+    told=n;
+  }
+  await stop();
+}
+
 async function main() {
   ensureDir(STATE_HOME);
   const [mode, name] = Deno.args;
+  if (mode === "--studio" && name === "--window") return await studioWindow();
   if (mode === "--studio") {
     await H.loadRuns();
     const studio=await openStudio(name==="--open");

@@ -4,7 +4,11 @@ import { locale, onLanguageChange, problemMessage, t, ui } from "./i18n.js";
 import { dispatchAccess, inspectStage, runList, untouched, updateProgress } from "./workflow.js";
 import { bindRunGuide } from "./run-guide.js";
 import { caseBrowser } from "./cases.js";
+import { bindCitationCheck } from "./citation-check.js";
+import { doiOf } from "./doi.js";
 import { bindComparison } from "./comparison.js";
+import { bindInference } from "./inference.js";
+import { bindFigureExport } from "./figure-export.js";
 import { bindTableHelp, inputLines } from "./table-help.js";
 import { bindDesignTools } from "./design-tools.js";
 import { bindWorkbench } from "./workbench.js";
@@ -361,6 +365,7 @@ function renderSources(refresh = true, record = true) {
   }
   list.replaceChildren();
   $("source-count").textContent = sources.length + inputs.length;
+  $("source-verify").hidden = !sources.some((s) => doiOf(s.ref));
   [...sources, ...inputs].forEach((s, i) => {
     const row = text("div", "", "source-row");
     const body = document.createElement("div");
@@ -371,6 +376,8 @@ function renderSources(refresh = true, record = true) {
     const view = button(t("查看", "View"), () => designTools.view(s, i + 1), "quiet source-view");
     view.setAttribute("aria-haspopup", "dialog");
     view.setAttribute("aria-label", view.textContent + " S" + (i + 1));
+    const badge = citationCheck.badge(s);
+    if (badge) body.append(badge);
     const remove = button("", () => {
       const before = { refs: [...sources], files: [...inputs], table: registeredTable };
       if (i < sources.length) sources.splice(i, 1);
@@ -807,6 +814,10 @@ const details = bindComparison({
   $, text, button, icon, svg, signed, trend, download, setOptions,
   locate: tableHelp.locate,
 });
+const inferencePanel = bindInference({
+  $, text, button, icon, svg, fmt, signed, api, toast, locate: tableHelp.locate,
+});
+const figureExport = bindFigureExport({ $, download, toast });
 function simulatedTable() {
   return tableKind === "sample" || tableKind === "sample-edited";
 }
@@ -826,6 +837,7 @@ function setTableKind(kind) {
 function renderChart() {
   if (!comparison || tab !== "compare") return;
   details.update(comparison, simulatedTable());
+  figureExport.update(comparison, simulatedTable());
   const index = Number($("which").value) || 0;
   const { summary, evidence } = comparison;
   const stats = summary.rounds[index];
@@ -845,6 +857,10 @@ function renderChart() {
         t("全部 " + stats.pairs + " 对样本", "All " + stats.pairs + " pairs"),
       "hint",
     ),
+    inferencePanel.render(comparison, index, (next) => {
+      $("which").value = String(next);
+      $("which").onchange();
+    }),
     legend,
   );
   $("case-panel").hidden = false;
@@ -861,8 +877,8 @@ function renderChart() {
     text(
       "p",
       t(
-        "统计、报告和证据 JSON 始终包含全部样本。正值表示优于基线。SD 为配对差值的样本标准差，不表示统计显著性。",
-        "Statistics, reports and evidence JSON always use all pairs. A positive gain favors the method. SD is the sample standard deviation of paired differences. No significance test was performed.",
+        "统计、报告和证据 JSON 始终包含全部样本。正值表示优于基线。SD 为配对差值的样本标准差。",
+        "Statistics, reports and evidence JSON always use all pairs. A positive gain favors the method. SD is the sample standard deviation of paired differences.",
       ),
       "hint",
     ),
@@ -874,6 +890,7 @@ function invalidate(pending = false) {
   importVersion++;
   comparison = caseState = null;
   details.update(null);
+  figureExport.update(null);
   $("compute").disabled = false;
   tableIssue = $("table-error").textContent = "";
   $("case-panel").hidden = true;
@@ -883,7 +900,7 @@ function invalidate(pending = false) {
   $("which").hidden = true;
   $("analysis-results").replaceChildren();
   for (
-    const id of ["to-study", "to-math", "to-paper", "export-md", "export-json"]
+    const id of ["to-study", "to-math", "to-paper", "export-figure", "export-md", "export-json"]
   ) {
     $(id).disabled = true;
   }
@@ -912,6 +929,7 @@ async function compute(startColumn = 0) {
         "to-study",
         "to-math",
         "to-paper",
+        "export-figure",
         "export-md",
         "export-json",
       ]
@@ -1341,7 +1359,14 @@ const mathematics = bindMath({
     );
   },
 });
+const citationCheck = bindCitationCheck({ $, api, text, button, icon, download, toast });
+$("source-verify").onclick = () =>
+  citationCheck.open(
+    sources.map((s, i) => ({ ...s, label: "S" + (i + 1) })),
+    () => renderSources(false, false),
+  );
 const paper = bindPaper({
+  citationCheck,
   icon,
   $,
   api,

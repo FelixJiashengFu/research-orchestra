@@ -51,6 +51,7 @@ const H = await import("../worker/server/harness.ts");
 const { core } = await import("../worker/server/core.ts");
 const { createStudy } = await import("../worker/server/study.ts");
 const { openStudio, shutdownPanel } = await import("../worker/server/panel.ts");
+const { findPython } = await import("../worker/server/python.ts");
 const demo = { source: "demo" };
 
 Deno.test("Wasm → Studio → verified BagIt → real writing preflight, no models", async () => {
@@ -69,7 +70,7 @@ Deno.test("Wasm → Studio → verified BagIt → real writing preflight, no mod
   assert.equal(checked.fileCount, 9);
   const dest = scratch + "/staged draft";
   const launch = new Deno.Command(
-    Deno.build.os === "windows" ? "python" : "python3",
+    await findPython(),
     {
       args: [
         "-B",
@@ -110,7 +111,10 @@ Deno.test("English text, local observations and reopening a checked snapshot", a
   assert(!("observations" in preview));
   const local = await editorPreview(request);
   assert.equal(local.observations[0].length, 6);
-  assert.equal(local.citations.R1.length, 1);
+  // The measurement row and the statistical sentence.
+  assert.equal(local.citations.R1.length, 2);
+  assert.match(preview.draft, /95% CI -251\.6 to 6252 ms, t\(5\) = 2\.372, p = 0\.0638/);
+  assert.equal(preview.inference.rounds[0].influence?.caseId, "demo-3");
   const subject = "双语稿 · Example";
   const draft = preview.draft + '\n[R1] case="demo-3" baseline=12000 candidate=14000 ms';
   const edited = { ...request, draft, goal: subject };
@@ -149,7 +153,7 @@ Deno.test("valid archive checksums cannot substitute for recomputed measurements
     }),
   );
   const kit = fileURLToPath(new URL("../studio/plugins/shared/mcp_server/", import.meta.url));
-  const repack = new Deno.Command(Deno.build.os === "windows" ? "python" : "python3", {
+  const repack = new Deno.Command(await findPython(), {
     args: [
       "-I",
       "-B",
@@ -176,6 +180,64 @@ with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(sys.argv[2]) as sourc
   assert.equal(result.code, 0, new TextDecoder().decode(result.stderr));
   assert.equal((await verifyPaper(inconsistent)).valid, true);
   await assert.rejects(() => reopenPaper(inconsistent), /证据索引/);
+});
+
+Deno.test("statistics in prose are recomputed and older archives still open", async () => {
+  const draft = "[S1]\n[R1] 平均改善 3000 ms，95% CI 252 至 6252 ms，t(5) = 2.372，p = 0.014。\n[R1] 协作显著缩短了耗时。";
+  const wrong = await paperPreview({ ...demo, draft });
+  assert.deepEqual(wrong.issues.map((i) => [i.code, i.line, i.severity]), [
+    ["metric-statistic", 2, "error"],
+    ["metric-significance", 3, "warning"],
+  ]);
+  assert.deepEqual(wrong.review.plan.waves, [["metrics"], ["editor"]]);
+  const lines = draft.split("\n");
+  lines[1] = wrong.issues[0].replacement!;
+  lines[2] = "[R1] 现有数据不足以判断差异是否显著。";
+  assert.deepEqual((await paperPreview({ ...demo, draft: lines.join("\n") })).issues, []);
+
+  const snapshot = await paperPreview(demo);
+  const current = scratch + "/statistics.zip";
+  await Deno.writeFile(
+    current,
+    await packagePaper({ ...demo, confirm: true, manifestSha256: snapshot.manifestSha256 }),
+  );
+  await reopenPaper(current);
+  // Repack the ledger as v0.6 wrote it, then with an altered conclusion.
+  const edit = async (output: string, change: string) => {
+    const result = await new Deno.Command(await findPython(), {
+      args: [
+        "-I",
+        "-B",
+        "-c",
+        `import json, pathlib, sys, tempfile, zipfile
+sys.path.insert(0, sys.argv[1])
+import po_research_bundle as bagit
+with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(sys.argv[2]) as source:
+    root = pathlib.Path(tmp)
+    for name in source.namelist():
+        if name.startswith("data/"):
+            (root / pathlib.Path(name).name).write_bytes(source.read(name))
+    data = json.loads((root / "ledger.json").read_bytes())
+    exec(sys.argv[4])
+    (root / "ledger.json").write_text(json.dumps(data), encoding="utf-8")
+    bagit.run(dict(action="create", run_dir=tmp, files=[p.name for p in root.iterdir()], bundle_path=sys.argv[3]))`,
+        fileURLToPath(new URL("../studio/plugins/shared/mcp_server/", import.meta.url)),
+        current,
+        output,
+        change,
+      ],
+    }).output();
+    assert.equal(result.code, 0, new TextDecoder().decode(result.stderr));
+    return output;
+  };
+  await reopenPaper(await edit(scratch + "/v06.zip", "del data['inference']"));
+  await assert.rejects(
+    async () =>
+      reopenPaper(
+        await edit(scratch + "/altered.zip", "data['inference']['rounds'][0]['p'] = 0.01"),
+      ),
+    /证据索引/,
+  );
 });
 
 Deno.test("edit invalidates the snapshot, routes only needed reviewers and never dispatches", async () => {
@@ -262,6 +324,14 @@ Deno.test("authenticated workbench, single-purpose local exports and explicit re
       "reader.js": "text/javascript",
       "i18n.js": "text/javascript",
       "strings.js": "text/javascript",
+      "stat-text.js": "text/javascript",
+      "inference.js": "text/javascript",
+      "inference.css": "text/css",
+      "figure.js": "text/javascript",
+      "figure-export.js": "text/javascript",
+      "doi.js": "text/javascript",
+      "citation-check.js": "text/javascript",
+      "citation-check.css": "text/css",
       "evidence.css": "text/css",
       "workflow.js": "text/javascript",
       "workbench.css": "text/css",
